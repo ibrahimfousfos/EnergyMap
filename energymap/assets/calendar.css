@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+label, button, input, select, #picker { font-family: var(--st-font, sans-serif); color: #122c38; font-size: 16px; }
+label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 550; color: #455e6a; line-height: 21px; }
+.field, .months { display: flex; align-items: center; }
+.field { background: white; border: 1px solid #d9e3e7; border-radius: 10px; overflow: hidden; height: 43px; }
+.field:focus-within { border-color: #087c73; }
+input { min-width: 0; flex: 1; padding: 0 0 0 13px; border: 0; outline: none; }
+button, select { background: white; border: 0; border-radius: 7px; text-align: center; cursor: pointer; height: 35px; }
+button { width: 35px; display: grid; place-items: center; padding: 0; }
+button:hover:enabled, select:hover { background: #e3f5f1; }
+button:disabled { color: #afc4cb; cursor: default; }
+.open { margin-right: 4px; }
+svg { fill: none; stroke: #536f7c; stroke-width: 1.7; stroke-linecap: round; }
+#picker { position: fixed; inset: auto; width: min(300px, 98vw); padding: 14px; margin: 0; background: white; border-radius: 14px; border: 1px solid #d9e3e7; box-shadow: 0 6px 22px #122c3821; }
+.months { justify-content: space-between; }
+.months button { font-size: 24px; }
+select { font-weight: 600; padding: 0 5px; }
+.week, .days { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; gap: 3px 0; }
+.week { margin: 12px 0 6px; color: #607582; font-size: 13px; }
+.days button { border-radius: 50%; font-size: 15px; }
+.days button[aria-pressed="true"] { background: #087c73; color: white; }

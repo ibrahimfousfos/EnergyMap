@@ -1,0 +1,20 @@
+[server]
+headless = true
+fileWatcherType = "none"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+[theme]
+base = "light"
+primaryColor = "#087C73"
+textColor = "#122C38"
+backgroundColor = "#F4F7F8"
+secondaryBackgroundColor = "#FFFFFF"
+borderColor = "#D9E3E7"
+showWidgetBorder = true
+baseRadius = "0.65rem"
+font = "sans-serif"

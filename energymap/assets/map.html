@@ -1,0 +1,47 @@
+<div class="dashboard">
+  <section class="map card">
+    <div class="head">
+      <div class="title"><strong id="title"></strong><span class="unit"></span></div>
+      <div class="clock">
+        <button id="prev" aria-label="Demi-heure précédente">
+          <svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <output id="time" for="hour"></output>
+        <button id="next" aria-label="Demi-heure suivante">
+          <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="geography">
+      <svg id="france" role="group" aria-label="Carte des douze régions de France continentale"></svg>
+      <div id="tooltip" hidden></div>
+    </div>
+    <div class="legend">
+      <span id="min"></span><div class="gradient"></div><span id="max"></span>
+      <span class="na" hidden>Indisponible</span>
+    </div>
+    <div class="player">
+      <button id="play">
+        <svg viewBox="0 0 20 20"><path fill="currentColor" stroke="none" d="M5 3 V17 L17 10Z"/></svg>
+        <span>Rejouer la journée</span>
+      </button>
+      <div class="slider">
+        <input id="hour" type="range" min="0" step="1" aria-label="Heure de Paris"/>
+        <div id="ticks"></div>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <section class="total">
+      <div><div class="overline" id="scope"></div><div class="value"><b id="total"></b> <span class="unit"></span></div></div>
+      <svg id="spark" viewBox="0 0 146 60" role="img" aria-label="Évolution du total sur la journée">
+        <defs><linearGradient id="fill" x2="0" y2="1"><stop stop-color="#49e7bd" stop-opacity=".3"/><stop offset="1" stop-color="#49e7bd" stop-opacity="0"/></linearGradient></defs>
+        <g id="curves"></g><circle id="point" r="4.3" fill="#6af0cf" stroke="#143b47" stroke-width="2"/>
+      </svg>
+    </section>
+    <section class="ranking card">
+      <div class="title"><strong>Classement régional</strong><span class="unit"></span></div>
+      <div id="list"></div>
+    </section>
+  </aside>
+</div>

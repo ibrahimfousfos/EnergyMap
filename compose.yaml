@@ -1,0 +1,23 @@
+services:
+  energymap:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    volumes:
+      - donnees:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5m
+      retries: 3
+  tests:
+    profiles: ["tests"]
+    build:
+      context: .
+      target: tests
+    volumes:
+      - donnees:/app/data:ro
+
+volumes:
+  donnees:
