@@ -17,6 +17,41 @@ COLORS = {
     "bioenergies": "#8cbc59",
 }
 REGION_COLORS = ("#0a877d", "#4161a1")
+YEAR_COLORS = (*REGION_COLORS, "#df833a", "#7853aa", "#bd4860", "#359cb7", "#96802c")
+YEAR_INDICATORS = {
+    "consommation": "Consommation",
+    "production": "Production totale",
+    **SOURCES,
+    "ratio_solaire": "Solaire / consommation",
+}
+MONTHS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+MONTH_SHORT = (
+    "Janv.",
+    "Févr.",
+    "Mars",
+    "Avr.",
+    "Mai",
+    "Juin",
+    "Juil.",
+    "Août",
+    "Sept.",
+    "Oct.",
+    "Nov.",
+    "Déc.",
+)
 
 
 def number(value, decimals=0):
@@ -35,7 +70,7 @@ def card(label, value, unit, note=""):
     """)
 
 
-def plot(fig, height=315):
+def plot(fig, height=315, tickformat=",.0f", rangemode="tozero"):
     fig.update_layout(
         height=height,
         margin=dict(l=48, r=14, t=12, b=8),
@@ -48,12 +83,12 @@ def plot(fig, height=315):
         legend=dict(orientation="h", y=1.04, yanchor="bottom", x=0, font_size=12),
         yaxis=dict(
             gridcolor="#e6eef1",
-            rangemode="tozero",
+            rangemode=rangemode,
             separatethousands=True,
             zeroline=False,
             ticklabelstandoff=4,
             automargin=True,
-            tickformat=",.0f",
+            tickformat=tickformat,
         ),
         xaxis=dict(showgrid=False, automargin=True, ticklabelstandoff=6),
     )
@@ -71,6 +106,109 @@ def _time_axis(fig, data):
         type="category", tickmode="array", tickvals=ticks, ticktext=ticks, fixedrange=True
     )
     fig.update_yaxes(fixedrange=True)
+
+
+def mix_chart(totals):
+    production = totals.production
+    amounts = totals[list(SOURCES)].sort_values(ascending=False)
+    if pd.notna(production) and production > 0 and amounts.min() >= 0:
+        shares = amounts / production * 100
+        main = amounts.index[0]
+        fig = go.Figure(
+            go.Pie(
+                labels=[SOURCES[key] for key in amounts.index],
+                values=amounts / 1000,
+                marker=dict(
+                    colors=[COLORS[key] for key in amounts.index],
+                    line=dict(color="white", width=1.5),
+                ),
+                hole=0.73,
+                sort=False,
+                direction="clockwise",
+                textinfo="none",
+                hovertemplate="%{label} · %{value:,.2f} GWh<extra></extra>",
+            )
+        )
+        fig.add_annotation(
+            text=f"<b>{number(shares[main], 1)} %</b><br>{SOURCES[main]}",
+            font=dict(size=15, color="#123947"),
+            showarrow=False,
+        )
+        fig.update_layout(
+            height=174,
+            margin=dict(t=2, b=2, l=0, r=0),
+            showlegend=False,
+            paper_bgcolor="white",
+            separators=", ",
+        )
+        st.plotly_chart(fig, theme=None, width="stretch", config={"displayModeBar": False})
+    else:
+        shares = pd.Series(index=amounts.index, dtype=float)
+        st.caption("Parts indisponibles pour ce mix de production.")
+    rows = []
+    for key, amount in amounts.items():
+        rows.append(f"""<tr>
+            <th scope="row"><i style="background:{COLORS[key]}"></i>{SOURCES[key]}</th>
+            <td>{number(amount / 1000, 2)}</td><td>{number(shares[key], 1)}</td></tr>""")
+    st.html(f"""<table class="mix"><thead><tr>
+        <th>Filière</th><th>GWh</th><th>Part (%)</th>
+        </tr></thead><tbody>{"".join(rows)}</tbody></table>""")
+
+
+def national_view(data, totals, partial=False):
+    demand = data["consommation"]
+    peak = data.loc[demand.idxmax()] if demand.notna().all() else None
+    with st.container(key="national_metrics"):
+        consumption, supply, maximum, solar = st.columns(4)
+        with consumption:
+            card("Consommation", number(totals.consommation / 1000, 2), "GWh")
+        with supply:
+            card("Production totale", number(totals.production / 1000, 2), "GWh")
+        with maximum:
+            card(
+                "Pointe observée" if partial else "Pointe de consommation",
+                number(peak.consommation, 1) if peak is not None else "—",
+                "MW",
+                f"à {peak.horaire}" if peak is not None else "",
+            )
+        with solar:
+            card("Solaire / consommation", number(totals.ratio_solaire, 2), "%")
+    left, right = st.columns([1.55, 1])
+    with left, st.container(border=True, key="national_power"):
+        st.subheader("Puissance par demi-heure · MW")
+        fig = go.Figure()
+        for field, name, color in zip(
+            ("consommation", "production"),
+            ("Consommation", "Production"),
+            REGION_COLORS,
+            strict=True,
+        ):
+            fig.add_scatter(
+                name=name,
+                x=data.horaire,
+                y=data[field],
+                mode="lines" if len(data) > 1 else "markers",
+                line=dict(width=3, color=color),
+                marker=dict(size=8),
+                hovertemplate="%{y:,.1f} MW<extra></extra>",
+                connectgaps=False,
+            )
+        if peak is not None:
+            fig.add_scatter(
+                x=[peak.horaire],
+                y=[peak.consommation],
+                mode="markers",
+                marker=dict(size=12, color=REGION_COLORS[0], line=dict(color="white", width=2)),
+                showlegend=False,
+                hoverinfo="skip",
+            )
+        _time_axis(fig, data)
+        plot(fig, height=385, rangemode="normal")
+        if peak is not None:
+            st.caption("Le point marque le maximum de consommation des 12 régions au même instant.")
+    with right, st.container(border=True, key="national_mix"):
+        st.subheader("Mix de production")
+        mix_chart(totals)
 
 
 def region_view(data, totals, partial=False):
@@ -187,4 +325,94 @@ def compare(totals, names):
         if totals.ratio_solaire.isna().any():
             st.caption(
                 "— Valeur indisponible en cas de données incomplètes ou de division par zéro."
+            )
+
+
+def signed(value):
+    return ("+" if value > 0 else "") + number(value, 2)
+
+
+def year_table(values, colors, ratio):
+    first = values.index[0]
+    reference = values.iloc[0]
+    unit = "%" if ratio else "MWh"
+    difference = "points" if ratio else "MWh"
+    relative = "" if ratio else "<th>Variation (%)</th>"
+    rows = []
+    for year, value in values.items():
+        delta = value - reference if year != first else float("nan")
+        change = ""
+        if not ratio:
+            percent = 100 * delta / reference if reference > 0 else float("nan")
+            change = f"<td>{signed(percent)}</td>"
+        rows.append(f"""<tr>
+            <th scope="row"><i style="background:{colors[year]}"></i>{year}</th>
+            <td>{number(value, 2)}</td><td>{signed(delta)}</td>{change}</tr>""")
+    st.html(f"""<div class="scroll"><table class="year_table">
+        <thead><tr><th>Année</th><th>Valeur ({unit})</th>
+        <th>Écart avec {first} ({difference})</th>{relative}</tr></thead>
+        <tbody>{"".join(rows)}</tbody></table></div>""")
+
+
+def yearly_view(profiles, values, months, month, indicator):
+    ratio = indicator == "ratio_solaire"
+    label = YEAR_INDICATORS[indicator]
+    colors = {year: YEAR_COLORS[i % len(YEAR_COLORS)] for i, year in enumerate(values.index)}
+    unit, scale = ("%", 1) if ratio else ("GWh", 1000)
+    if month:
+        label = f"{label} en {MONTHS[month - 1]}"
+    with st.container(border=True, key="chart_years"):
+        st.subheader(f"{label} · {unit}")
+        if (month and values.isna().all()) or profiles.isna().all().all():
+            st.info("Aucun bilan mensuel complet pour cet indicateur sur la période choisie.")
+            return
+        fig = go.Figure()
+        if month:
+            fig.add_bar(
+                x=[str(year) for year in values.index],
+                y=values / scale,
+                marker_color=list(colors.values()),
+                width=0.46,
+                hovertemplate="%{y:,.2f} " + unit + "<extra></extra>",
+            )
+        else:
+            for i, (year, row) in enumerate(profiles.iterrows()):
+                fig.add_scatter(
+                    x=MONTH_SHORT,
+                    y=row / scale,
+                    name=str(year),
+                    mode="lines+markers",
+                    line=dict(
+                        color=colors[year],
+                        width=2.6,
+                        dash="solid" if i < len(YEAR_COLORS) else "dash",
+                    ),
+                    marker=dict(size=7),
+                    connectgaps=False,
+                    hovertemplate="%{y:,.2f} " + unit + "<extra></extra>",
+                )
+        fig.update_xaxes(type="category", fixedrange=True)
+        fig.update_yaxes(fixedrange=True)
+        plot(
+            fig,
+            height=280,
+            tickformat=",.2f" if ratio else ",.0f",
+            rangemode="tozero" if month else "normal",
+        )
+        if not months:
+            st.info(
+                "Aucun mois complet commun à toutes les années. Choisissez un mois ou d’autres années."
+            )
+            return
+        if not month:
+            included = ", ".join(MONTHS[m - 1] for m in months)
+            if len(months) == 1:
+                st.caption(f"Bilan sur le seul mois complet en commun ({included}).")
+            else:
+                st.caption(f"Bilan sur {len(months)} mois complets en commun ({included}).")
+        year_table(values, colors, ratio)
+        missing = values.isna().any() if month else profiles.isna().any().any()
+        if missing:
+            st.caption(
+                "Les mois incomplets ou en cours sont laissés vides. Les écarts utilisent l’année la plus ancienne comme référence."
             )

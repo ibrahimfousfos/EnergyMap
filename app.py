@@ -10,25 +10,19 @@ import streamlit as st
 from energymap.calendar_fr import select_day
 from energymap.config import DB, next_month, paris_today
 from energymap.map_view import INDICATORS, display_map
-from energymap.queries import query, series, summary
-from energymap.sync import STATUS, get_status
-from energymap.views import compare, number, region_view
-
-PAGES = ("Carte de France", "Fiche région", "Comparateur")
-MONTHS = (
-    "janvier",
-    "février",
-    "mars",
-    "avril",
-    "mai",
-    "juin",
-    "juillet",
-    "août",
-    "septembre",
-    "octobre",
-    "novembre",
-    "décembre",
+from energymap.queries import compare_years, monthly_energy, national_day, query, series, summary
+from energymap.sync import PARIS, get_status
+from energymap.views import (
+    MONTHS,
+    YEAR_INDICATORS,
+    compare,
+    national_view,
+    number,
+    region_view,
+    yearly_view,
 )
+
+MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Bilan national", "Fiche région", "Comparateur"
 DAYS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
 ASSETS = Path(__file__).parent / "energymap" / "assets"
 SOURCE = "https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/"
@@ -38,20 +32,20 @@ GEO = "https://www.data.gouv.fr/datasets/contours-administratifs"
 
 def header(q):
     with st.container(key="header"):
-        brand, navigation, years = st.columns([1.1, 2.55, 1], vertical_alignment="center")
+        brand, navigation, years = st.columns([1.05, 3.8, 0.8], vertical_alignment="center")
         with brand:
             st.html('<div class="brand">EnergyMap</div>')
         with navigation:
             page = st.radio(
                 "Navigation",
-                PAGES,
+                (MAP, NATIONAL, REGION, COMPARE),
                 horizontal=True,
                 label_visibility="collapsed",
                 key="nav",
                 width="stretch",
             )
         with years:
-            st.html(f'<div class="vintage"><i></i>{q.debut.year} – {q.fin.year}</div>')
+            st.html(f'<div class="vintage">{q.debut.year} – {q.fin.year}</div>')
     return page
 
 
@@ -91,17 +85,20 @@ def source_note(data, through):
 
 
 def daily_page(page, regions, q):
-    is_map = page == PAGES[0]
+    code = None
     with st.container(key="filters"):
-        title_col, date_col, filter_col = st.columns([2.3, 1, 1.35], vertical_alignment="bottom")
+        widths = [3.65, 1] if page == NATIONAL else [2.3, 1, 1.35]
+        title_col, date_col, *filters = st.columns(widths, vertical_alignment="bottom")
         with date_col:
             day = select_day()
-        with filter_col:
-            if is_map:
+        title = "Bilan national" if page == NATIONAL else "Électricité par région"
+        if page == MAP:
+            with filters[0]:
                 indicator = st.selectbox(
                     "Indicateur", list(INDICATORS), format_func=INDICATORS.get, key="indicator"
                 )
-            else:
+        elif page == REGION:
+            with filters[0]:
                 code = st.selectbox(
                     "Région",
                     list(regions),
@@ -109,14 +106,13 @@ def daily_page(page, regions, q):
                     index=list(regions).index(st.session_state.region),
                 )
                 st.session_state.region = code
+                title = regions[code]
         with title_col:
-            heading(
-                "Électricité par région" if is_map else regions[code],
-                f"{date_label(day)}   ·   Heure de Paris",
-            )
+            area = "France continentale · 12 régions" if page == NATIONAL else "Heure de Paris"
+            heading(title, f"{date_label(day)} · {area}")
 
     through = cutoff(day, q)
-    data = series(day, None if is_map else code, through)
+    data = series(day, code, through)
     if data.empty or not data["present"].any():
         st.info(
             f"Aucun relevé exploitable pour le {day:%d/%m/%Y}. "
@@ -133,7 +129,7 @@ def daily_page(page, regions, q):
         st.warning(
             "Série incomplète. Les mesures manquantes et les totaux concernés sont indiqués par un tiret."
         )
-    if is_map:
+    if page == MAP:
         # Au dernier jour disponible, ouvrir la carte sur la dernière observation de l'indicateur.
         latest = day == q.dernier.date()
         if latest:
@@ -141,35 +137,40 @@ def daily_page(page, regions, q):
             if not observed.empty:
                 data = data[data["instant"] <= observed.max()]
         display_map(data, indicator, DB.stat().st_mtime_ns, latest=latest)
+    elif page == NATIONAL:
+        power, energy = national_day(data)
+        national_view(power, energy, partial=through is not None)
     else:
         region_view(data, summary(day, through=through).loc[code], partial=through is not None)
 
 
 def compare_page(regions, q):
-    with st.container(key="filters"):
-        title, period, calendar = st.columns([2.3, 1, 1.35], vertical_alignment="bottom")
-        with period:
-            monthly = st.selectbox("Période", ["Journée", "Mois"]) == "Mois"
-        with calendar:
-            if monthly:
-                first_month = st.session_state.first_day.replace(day=1)
-                months = []
-                while first_month <= st.session_state.today:
-                    months.append(first_month)
-                    first_month = next_month(first_month)
-                day = st.selectbox(
-                    "Mois",
-                    months,
-                    index=months.index(st.session_state.day.replace(day=1)),
-                    format_func=month_label,
-                    key="month",
-                )
-            else:
-                day = select_day()
+    with st.container(key="compare_header"):
+        title, controls = st.columns([1, 1.1], vertical_alignment="center")
+        with controls:
+            mode = st.radio(
+                "Comparer",
+                ["Régions", "Années"],
+                horizontal=True,
+                key="mode",
+                width="stretch",
+                label_visibility="collapsed",
+            )
         with title:
-            heading("Comparateur", month_label(day) if monthly else date_label(day))
+            heading(
+                "Comparateur",
+                "Deux régions sur la même période"
+                if mode == "Régions"
+                else "Un territoire sur plusieurs années",
+            )
+    if mode == "Années":
+        compare_by_year(regions, q)
+    else:
+        compare_regions(regions, q)
 
-    a, b = st.columns(2)
+
+def compare_regions(regions, q):
+    a, b, period, calendar = st.columns([1.25, 1.25, 0.8, 1.1])
     with a:
         first = st.selectbox(
             "Première région",
@@ -187,6 +188,24 @@ def compare_page(regions, q):
             index=others.index("84") if "84" in others else 0,
             key="second",
         )
+    with period:
+        monthly = st.selectbox("Période", ["Journée", "Mois"]) == "Mois"
+    with calendar:
+        if monthly:
+            first_month = st.session_state.first_day.replace(day=1)
+            months = []
+            while first_month <= st.session_state.today:
+                months.append(first_month)
+                first_month = next_month(first_month)
+            day = st.selectbox(
+                "Mois",
+                months,
+                index=months.index(st.session_state.day.replace(day=1)),
+                format_func=month_label,
+                key="month",
+            )
+        else:
+            day = select_day()
     through = cutoff(day, q, monthly)
     totals = summary(day, monthly, through)
     if totals.empty or not totals["recus"].any():
@@ -203,7 +222,40 @@ def compare_page(regions, q):
     compare(totals.loc[[first, second]], [regions[first], regions[second]])
 
 
-def footer(q, status):
+def compare_by_year(regions, q):
+    last_closed = st.session_state.today.replace(day=1) - timedelta(days=1)
+    available = list(range(q.debut.year, min(q.fin.year, last_closed.year) + 1))
+    territories = {"fr": "France continentale", **regions}
+    area, metric, period, selection = st.columns([1.15, 1.1, 1, 1.35])
+    with area:
+        code = st.selectbox("Territoire", list(territories), format_func=territories.get)
+    with metric:
+        indicator = st.selectbox(
+            "Indicateur",
+            list(YEAR_INDICATORS),
+            format_func=YEAR_INDICATORS.get,
+            key="year_indicator",
+        )
+    with period:
+        month = st.selectbox(
+            "Période",
+            range(13),
+            format_func=lambda m: MONTHS[m - 1].capitalize() if m else "Profil mensuel",
+            key="year_month",
+        )
+    with selection:
+        years = sorted(
+            st.multiselect("Années à comparer", available, default=available[-3:], key="years")
+        )
+    if len(years) < 2:
+        st.info("Sélectionnez au moins deux années pour les comparer.")
+        return
+    monthly = monthly_energy(years, None if code == "fr" else code, st.session_state.today)
+    profiles, values, months = compare_years(monthly, years, indicator, month or None)
+    yearly_view(profiles, values, months, month, indicator)
+
+
+def footer(q):
     st.html(f"""
         <footer class="sources">
           <span>RTE · éCO₂mix <a href="{SOURCE}" target="_blank" rel="noopener">Archives ↗</a>
@@ -222,10 +274,6 @@ def footer(q, status):
         )
         if pd.notna(q.dernier_quart):
             st.write(f"Dernier quart d’heure RTE renseigné le {q.dernier_quart:%d/%m/%Y à %H:%M}.")
-        if status.get("succes"):
-            st.write(
-                f"Dernière synchronisation réussie le {datetime.fromisoformat(status['succes']):%d/%m/%Y à %H:%M}."
-            )
         st.write(
             "Les archives priment en cas de recouvrement. Deux quarts d’heure consécutifs "
             "donnent une puissance moyenne sur 30 minutes. Chaque indicateur requiert deux "
@@ -238,16 +286,36 @@ def footer(q, status):
 
 
 @st.fragment(run_every="60s")
-def check_updates():
-    version = (
-        DB.stat().st_mtime_ns,
-        STATUS.stat().st_mtime_ns if STATUS.exists() else 0,
-        paris_today(),
-    )
-    if st.session_state.get("snapshot", version) != version:
-        st.session_state.snapshot = version
+def freshness(latest, version, today):
+    # Actualiser la barre seule si le contrôle de RTE n'a pas modifié les données.
+    if DB.stat().st_mtime_ns != version or paris_today() != today:
         st.rerun()
-    st.session_state.snapshot = version
+    status = get_status()
+    success = status.get("succes")
+    last_sync = (
+        datetime.fromisoformat(success).astimezone(PARIS).strftime("%d/%m à %H:%M")
+        if success
+        else "En attente"
+    )
+    following = status.get("prochaine")
+    label = "En attente"
+    if following:
+        scheduled = datetime.fromisoformat(following).astimezone(PARIS)
+        if scheduled.timestamp() > datetime.now(PARIS).timestamp():
+            label = scheduled.strftime("%H:%M" if scheduled.date() == today else "%d/%m à %H:%M")
+    end = latest + pd.Timedelta(minutes=30)
+    delayed = status.get("erreurs") or label == "En attente" or not success
+    st.html(f"""
+        <div class="freshness {"delayed" if delayed else ""}" aria-label="Suivi des données en heure de Paris">
+          <span><i></i>Dernière demi-heure <b>{latest:%d/%m} · {latest:%H:%M} – {end:%H:%M}</b></span>
+          <span>Dernière synchronisation réussie <b>{last_sync}</b></span>
+          <span>Prochaine vérification <b>{label}</b></span>
+        </div>""")
+    if status.get("erreurs"):
+        st.warning(
+            "Synchronisation incomplète. Affichage des dernières données disponibles. "
+            + " ".join(status["erreurs"])
+        )
 
 
 def main():
@@ -258,12 +326,11 @@ def main():
     if not DB.is_file():
         st.error("Base absente. Lancez l’application avec docker compose up --build.")
         st.stop()
-    check_updates()
+    version = DB.stat().st_mtime_ns
     q = query("SELECT * FROM qualite").iloc[0]
     regions = dict(
         query("SELECT code, nom FROM regions ORDER BY nom").itertuples(index=False, name=None)
     )
-    status = get_status()
     st.session_state.first_day = q.debut.date()
     st.session_state.today = paris_today()
     latest = q.dernier.date()
@@ -276,19 +343,15 @@ def main():
     if "open_region" in st.session_state:
         selected = st.session_state.pop("open_region")
         if selected in regions:
-            st.session_state.nav = PAGES[1]
+            st.session_state.nav = REGION
             st.session_state.region = selected
     page = header(q)
-    if status.get("erreurs"):
-        st.warning(
-            "Synchronisation incomplète. Affichage des dernières données disponibles. "
-            + " ".join(status["erreurs"])
-        )
-    if page == PAGES[2]:
+    freshness(q.dernier, version, st.session_state.today)
+    if page == COMPARE:
         compare_page(regions, q)
     else:
         daily_page(page, regions, q)
-    footer(q, status)
+    footer(q)
 
 
 if __name__ == "__main__":

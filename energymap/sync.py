@@ -15,6 +15,7 @@ from energymap.ingest import build, existing
 
 STATUS = DATA / "synchronisation.json"
 INTERVAL = 30 * 60
+PARIS = ZoneInfo(TIMEZONE)
 
 
 def get_status():
@@ -27,7 +28,7 @@ def synchronize(force=False):
     DATA.mkdir(parents=True, exist_ok=True)
     with FileLock(str(DATA / ".sync.lock"), timeout=1800):
         status = get_status()
-        now = datetime.now(ZoneInfo(TIMEZONE))
+        now = datetime.now(PARIS)
         stamp = now.isoformat(timespec="seconds")
         day = now.date().isoformat()
         _, ready = existing(DB)
@@ -52,9 +53,12 @@ def synchronize(force=False):
         else:
             if "archive" in successful and not any("archive" in e for e in errors):
                 status["jour_archive"] = day
-            if not errors:
-                status["succes"] = stamp
-        status.update(tentative=stamp, erreurs=errors)
+        finished = datetime.now(PARIS)
+        if not errors:
+            status["succes"] = finished.isoformat(timespec="seconds")
+        # Ajouter 1 800 secondes réelles, même lors d'un changement d'heure à Paris.
+        following = datetime.fromtimestamp(finished.timestamp() + INTERVAL, PARIS)
+        status.update(tentative=stamp, erreurs=errors, prochaine=following.isoformat())
         staging = STATUS.with_suffix(".tmp")
         staging.write_text(json.dumps(status, ensure_ascii=False), encoding="utf-8")
         staging.replace(STATUS)
@@ -66,11 +70,18 @@ def synchronize(force=False):
 
 def watch():
     while True:
-        time.sleep(INTERVAL)
         try:
+            # Une commande manuelle peut avoir repoussé l'échéance pendant le sommeil.
+            following = get_status().get("prochaine")
+            if following:
+                delay = datetime.fromisoformat(following).timestamp() - time.time()
+                if delay > 0:
+                    time.sleep(delay)
+                    continue
             synchronize()
         except Exception as exc:
             print(f"Synchronisation différée : {exc}", file=sys.stderr, flush=True)
+            time.sleep(INTERVAL)
 
 
 if __name__ == "__main__":

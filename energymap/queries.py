@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 import duckdb
 import pandas as pd
 
-from energymap.config import DB, TIMEZONE, next_month
+from energymap.config import CODES, DB, MEASURES, SOURCES, TIMEZONE, next_month
 from energymap.transform import energy_query
 
 
@@ -45,3 +45,61 @@ def summary(day: date, monthly: bool = False, through: datetime | None = None) -
     return query(f"SELECT * FROM bilan_{unit} WHERE periode = ? ORDER BY code", period).set_index(
         "code"
     )
+
+
+def indicators(values: pd.DataFrame) -> pd.DataFrame:
+    """Calculer la production et le ratio après avoir additionné les mesures de base."""
+    demand = values["consommation"]
+    return values.assign(
+        production=values[list(SOURCES)].sum(axis=1, skipna=False),
+        ratio_solaire=100 * values["solaire"] / demand.where(demand > 0),
+    )
+
+
+def national_day(data: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """Série en MW et bilan en MWh sur les 12 régions, créneau par créneau."""
+    power = (
+        data.groupby(["instant", "horaire"], sort=True)[list(MEASURES)]
+        .sum(min_count=len(CODES))
+        .reset_index()
+    )
+    energy = power[list(MEASURES)].sum(min_count=len(power)) * 0.5
+    return indicators(power), indicators(energy.to_frame().T).iloc[0]
+
+
+def monthly_energy(years: list[int], code: str | None, today: date) -> pd.DataFrame:
+    """Bilans des mois révolus, pour une région ou pour la France continentale."""
+    rows = query(
+        """SELECT * FROM bilan_mois
+           WHERE year(periode) IN (SELECT unnest(?)) AND periode < ?
+             AND (? IS NULL OR code = ?)""",
+        years,
+        today.replace(day=1),
+        code,
+        code,
+    )
+    columns = [f"{name}_mwh" for name in MEASURES]
+    required = 1 if code else len(CODES)
+    energy = rows.groupby("periode")[columns].sum(min_count=required)
+    energy.columns = list(MEASURES)
+    return indicators(energy)
+
+
+def compare_years(
+    monthly: pd.DataFrame, years: list[int], indicator: str, month: int | None = None
+) -> tuple[pd.DataFrame, pd.Series, list[int]]:
+    """Aligner les profils mensuels et calculer un cumul sur une même sélection de mois."""
+    dates = monthly.index
+    profiles = monthly.assign(annee=dates.year, mois=dates.month).pivot(
+        index="annee", columns="mois", values=indicator
+    )
+    profiles = profiles.reindex(index=years, columns=range(1, 13))
+    if month is not None:
+        return profiles, profiles[month], [month]
+
+    common = profiles.dropna(axis="columns").columns.tolist()
+    if not common:
+        return profiles, pd.Series(index=years, dtype=float), []
+    selected = monthly.loc[dates.month.isin(common), list(MEASURES)]
+    sums = selected.groupby(selected.index.year).sum(min_count=len(common))
+    return profiles, indicators(sums)[indicator].reindex(years), common

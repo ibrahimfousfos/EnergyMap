@@ -9,6 +9,8 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 def check_map(page: Page):
     page.locator("footer").wait_for()
+    expect(page.locator(".freshness b")).to_have_count(3)
+    expect(page.locator(".freshness")).to_contain_text("Prochaine vérification")
     expect(page.locator("#france path")).to_have_count(12)
     expect(page.locator("#list .row")).to_have_count(12)
     slider = page.locator("#hour")
@@ -98,6 +100,53 @@ def check_regions(page: Page):
     expect(table).to_contain_text("—")
 
 
+def check_years(page: Page):
+    page.get_by_text("Années", exact=True).click()
+    expect(page.locator(".year_table tbody tr")).to_have_count(3)
+    selection = page.locator(".st-key-years")
+    selection.get_by_role("button", name="Clear all").click()
+    expect(page.locator(".year_table")).to_have_count(0)
+    picker = selection.get_by_role("combobox")
+    for year in ("2024", "2025"):
+        picker.fill(year)
+        page.get_by_role("option", name=year, exact=True).click()
+    picker.press("Escape")
+    expect(page.locator(".year_table tbody tr")).to_have_count(2)
+    expect(page.get_by_text("Bilan sur 11 mois complets", exact=False)).to_be_visible()
+    area = page.get_by_role("combobox", name="Selected France continentale. Territoire")
+    area.fill("Île-de-France")
+    page.get_by_role("option", name="Île-de-France", exact=True).click()
+    page.locator('.st-key-year_month [data-baseweb="select"]').click()
+    page.get_by_role("option", name="Juin", exact=True).click()
+    table = page.locator(".year_table").first
+    expect(table).to_contain_text("4 596 869,00")
+    expect(table).to_contain_text("+235 904,50")
+    expect(table).to_contain_text("+5,41")
+    page.locator(".st-key-year_indicator input").fill("Solaire /")
+    page.get_by_role("option", name="Solaire / consommation", exact=True).click()
+    expect(table).to_contain_text("Écart avec 2024 (points)")
+    expect(table).to_contain_text("+0,23")
+    page.locator(".st-key-year_month input").fill("Octobre")
+    page.get_by_role("option", name="Octobre", exact=True).click()
+    expect(page.get_by_text("Aucun bilan mensuel complet", exact=False)).to_be_visible()
+
+
+def check_national(page: Page):
+    page.get_by_text("Bilan national", exact=True).click()
+    expect(page.locator("h1")).to_have_text("Bilan national")
+    expect(page.locator("#date")).to_have_value("18/06/2025")
+    expect(page.locator(".mix tbody tr")).to_have_count(6)
+    expect(page.locator(".js-plotly-plot")).to_have_count(2)
+    expect(page.locator(".metric").nth(0)).to_contain_text("1 109,33")
+    expect(page.locator(".metric").nth(1)).to_contain_text("1 403,89")
+    expect(page.locator(".metric").nth(2)).to_contain_text("13:00")
+    expect(page.locator(".metric").nth(3)).to_contain_text("15,60")
+    page.locator("#date").fill("26/10/2025")
+    page.locator("#date").press("Enter")
+    expect(page.locator(".metric").first).to_contain_text("—")
+    expect(page.locator(".mix")).to_contain_text("—")
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
@@ -109,6 +158,11 @@ if __name__ == "__main__":
         page.goto(os.getenv("ENERGYMAP_URL", "http://localhost:8501"))
         check_map(page)
         check_regions(page)
+        check_years(page)
+        check_national(page)
+        expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors
         browser.close()
-        print("Carte, animation, changements d'heure, fiche et comparateur vérifiés.")
+        print(
+            "Carte, animation, changements d'heure, bilan national, fiche et comparaisons vérifiés."
+        )

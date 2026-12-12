@@ -7,6 +7,7 @@ import duckdb
 import pytest
 
 from energymap.config import DB, MEASURES, RAW
+from energymap.queries import compare_years, monthly_energy, national_day, series
 
 CSV = RAW / "eco2mix-2025.csv"
 pytestmark = pytest.mark.skipif(
@@ -101,3 +102,41 @@ def test_live_half_hour_against_two_rte_quarters():
     ]
     assert consumption * 0.5 == pytest.approx(expected_consumption)
     assert solar * 0.5 == pytest.approx(expected_solar)
+
+
+def test_national_day_against_regional_csv():
+    with CSV.open(encoding="utf-8-sig", newline="") as file:
+        rows = [r for r in csv.DictReader(file, delimiter=";") if r["date"] == "2025-06-18"]
+    assert len(rows) == 12 * 48
+    expected = {key: sum(float(r[key]) for r in rows) * 0.5 for key in MEASURES}
+    power, energy = national_day(series(date(2025, 6, 18)))
+    assert len(power) == 48
+    assert energy[list(MEASURES)].tolist() == pytest.approx(list(expected.values()))
+    assert energy.production == pytest.approx(sum(expected.values()) - expected["consommation"])
+    assert energy.ratio_solaire == pytest.approx(
+        100 * expected["solaire"] / expected["consommation"]
+    )
+    assert power.loc[power.consommation.idxmax(), "horaire"] == "13:00"
+
+
+def test_national_dst_missing_hours():
+    power, energy = national_day(series(date(2025, 10, 26)))
+    assert len(power) == 50
+    assert power.loc[power.consommation.isna(), "horaire"].tolist() == [
+        "02:00 UTC+02",
+        "02:30 UTC+02",
+    ]
+    assert energy.isna().all()
+
+
+@pytest.mark.parametrize("code", ["11", None])
+def test_same_month_across_years(code):
+    years = [2024, 2025]
+    monthly = monthly_energy(years, code, date(2025, 7, 10))
+    profiles, values, common = compare_years(monthly, years, "consommation")
+    assert common == list(range(1, 7))
+    assert values[2025] == pytest.approx(profiles.loc[2025, common].sum())
+    assert profiles.loc[2025, 7:].isna().all()
+    _, june, _ = compare_years(monthly, years, "consommation", 6)
+    assert june[2025] == (4_596_869 if code else 31_636_151)
+    assert june[2024] == (4_360_964.5 if code else 30_619_502)

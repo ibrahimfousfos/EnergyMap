@@ -2,7 +2,7 @@
 
 import csv
 import json
-from datetime import date
+from datetime import date, datetime
 from subprocess import CalledProcessError
 
 import duckdb
@@ -87,3 +87,21 @@ def test_sync_offline_reports_stale_snapshot(tmp_path, monkeypatch):
     assert loaded == [[]]
     assert sync.get_status()["succes"] == stamp
     assert "direct" in sync.get_status()["erreurs"][0]
+    assert datetime.fromisoformat(sync.get_status()["prochaine"]).timestamp() > sync.time.time()
+
+
+def test_next_check_follows_completion_across_dst(tmp_path, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return cls(2025, 3, 30, 1, 45, tzinfo=tz)
+
+    monkeypatch.setattr(sync, "datetime", Clock)
+    monkeypatch.setattr(sync, "DATA", tmp_path)
+    monkeypatch.setattr(sync, "STATUS", tmp_path / "synchronisation.json")
+    monkeypatch.setattr(sync, "existing", lambda db: ({}, paris_today()))
+    monkeypatch.setattr(sync.subprocess, "run", lambda args, check: None)
+    monkeypatch.setattr(sync, "build", lambda **args: None)
+    assert sync.synchronize()
+    assert sync.get_status()["succes"] == "2025-03-30T01:45:00+01:00"
+    assert sync.get_status()["prochaine"] == "2025-03-30T03:15:00+02:00"

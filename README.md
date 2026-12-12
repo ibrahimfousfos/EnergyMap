@@ -29,15 +29,22 @@ L’application interroge le catalogue RTE pour connaître les périodes réelle
 | [Archives régionales éCO₂mix](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/) | Puissances au pas de 30 minutes, consolidées puis définitives | Historique depuis janvier 2013. Une archive remplace le provisoire pour le même code INSEE et le même instant. |
 | [éCO₂mix régional temps réel](https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/) | Puissances provisoires au pas de 15 minutes. RTE annonce une publication horaire. | Mois récents et journée en cours, jusqu'à la dernière paire exploitable de quarts d’heure. |
 
-À chaque lancement, EnergyMap vérifie les publications récentes. Tant que le serveur tourne, il recherche une nouvelle version toutes les **30 minutes**. Il vérifie le catalogue historique une fois par jour à Paris. Les exports dont la version est déjà en cache et les bilans déjà préparés sont réutilisés. Une page ouverte prend en compte les nouvelles mesures dans la minute qui suit la synchronisation.
+À chaque lancement, EnergyMap vérifie les publications récentes. Le serveur programme la vérification suivante **30 minutes après la fin de chaque tentative**, y compris après un lancement manuel. Il vérifie le catalogue historique une fois par jour à Paris. Les exports dont la version est déjà en cache et les bilans déjà préparés sont réutilisés.
 
-Les créneaux futurs ou entièrement vides du flux provisoire sont ignorés. Si RTE n’a pas encore publié deux quarts d’heure exploitables pour aujourd’hui, la carte s’ouvre sur le dernier jour mesuré et indique la date disponible. En cas d’indisponibilité d’une source après l’installation, l’interface signale l’échec et présente les dernières données validées. Le volet « Qualité des données et méthode » indique le dernier quart d’heure renseigné et l’heure de synchronisation.
+Sous la navigation, le bandeau indique la dernière demi-heure disponible, la dernière synchronisation réussie et la prochaine vérification en heure de Paris. Une vérification peut réussir avant la publication de nouvelles mesures par RTE. L’onglet actif vérifie les changements toutes les 60 secondes. Quand seules les heures de synchronisation évoluent, le curseur de la carte conserve sa position.
 
-## Explorer les trois vues
+Les créneaux futurs ou entièrement vides du flux provisoire sont ignorés. Si RTE n’a pas encore publié deux quarts d’heure exploitables pour aujourd’hui, la carte s’ouvre sur le dernier jour mesuré et indique la date disponible. En cas d’indisponibilité d’une source après l’installation, l’interface signale l’échec et présente les dernières données validées. Le volet « Qualité des données et méthode » indique le dernier quart d’heure renseigné.
+
+## Explorer les quatre vues
 
 - **Carte de France**. Choisissez une date, puis la consommation, une filière ou le ratio solaire. Le curseur parcourt la journée par demi-heures. « Rejouer la journée » anime la carte avec une échelle de couleurs fixe pour tout le jour. Un clic sur une région ou son classement ouvre sa fiche.
+- **Bilan national**. La courbe présente la consommation et la production des 12 régions de France continentale en MW. La pointe correspond au maximum de leur consommation additionnée à chaque instant. Le bilan en GWh et le mix par filière portent sur la journée choisie ou sur les demi-heures déjà reçues pour aujourd’hui. La Corse et les territoires ultramarins sont hors du périmètre des exports régionaux utilisés.
 - **Fiche région**. La courbe de consommation indique la première demi-heure de pointe. Les barres empilées montrent les puissances par filière. Les cartes chiffrées donnent les énergies et le ratio du jour. Pour aujourd’hui, le calcul va de minuit à la dernière demi-heure disponible.
-- **Comparateur**. Sélectionnez deux régions et une période commune. « Journée » et « Mois » affichent les MWh consommés et produits par filière, ainsi que le ratio solaire. Pour le mois en cours, les deux régions sont comparées jusqu’au même instant.
+- **Comparateur**. « Régions » compare deux régions sur la même journée ou le même mois, jusqu’au même instant pour la période en cours. « Années » permet de choisir la France continentale ou une région, un indicateur et au moins deux années.
+
+En mode **Années**, le profil mensuel superpose les courbes de janvier à décembre. Le tableau calcule le bilan sur les seuls mois terminés dont l’indicateur est complet pour toutes les années sélectionnées. La liste de ces mois figure sous le graphique. Vous pouvez aussi sélectionner un mois précis. Les écarts sont calculés par rapport à la première année chronologique, en MWh et en pourcentage pour les énergies, en points de pourcentage pour le ratio solaire. Les graphiques expriment les énergies en GWh (1 GWh = 1 000 MWh).
+
+Par exemple, dans « Années », choisissez l’Île-de-France, la consommation, juin et les années 2024 et 2025. Les relevés donnent 4 360 964,5 MWh puis 4 596 869 MWh, soit une hausse de 235 904,5 MWh.
 
 Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. Les dates, les graphiques et la géométrie des régions fonctionnent sans service de tuiles externe.
 
@@ -85,7 +92,7 @@ curl -fsS http://localhost:8501/_stcore/health
 docker compose run --build --rm tests
 ```
 
-Le contrôle HTTP renvoie `ok`. Les tests lisent le volume en lecture seule. Ils vérifient les conversions, les doublons, les heures d’été et d’hiver, le passage de deux quarts d’heure à une demi-heure, la priorité des archives, la couverture multiannuelle et les résultats journaliers et mensuels. Les tests sur données réelles nécessitent un premier chargement.
+Le contrôle HTTP renvoie `ok`. Les tests lisent le volume en lecture seule. Ils vérifient les conversions, les doublons, les heures d’été et d’hiver, le passage de deux quarts d’heure à une demi-heure, la priorité des archives et les bilans. Ils recalculent notamment les énergies nationales à partir des 576 lignes du 18 juin 2025 et vérifient la sélection des mois communs. Les tests sur données réelles nécessitent un premier chargement.
 
 ## Développement sans Docker
 
