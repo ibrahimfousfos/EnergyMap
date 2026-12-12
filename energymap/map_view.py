@@ -97,11 +97,13 @@ def _open_region():
     st.session_state.open_region = st.session_state["map"]["region"]
 
 
-def display_map(data: pd.DataFrame, indicator: str, version: int):
+def display_map(data: pd.DataFrame, indicator: str, version: int, latest: bool = False):
     payload = {
         "regions": shapes(version),
         "frames": frames(data, indicator),
+        "day": data["jour"].iloc[0].strftime("%d/%m/%Y"),
         "title": INDICATORS[indicator],
         "unit": "%" if indicator == "ratio_solaire" else "MW",
+        "latest": latest,
     }
     map_component(data=payload, key="map", on_region_change=_open_region)

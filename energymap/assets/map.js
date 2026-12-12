@@ -13,14 +13,16 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
     return node;
   };
   const format = new Intl.NumberFormat("fr-FR", {
-    maximumFractionDigits: unit === "%" ? 1 : 0,
+    maximumFractionDigits: 1,
     minimumFractionDigits: unit === "%" ? 1 : 0,
     useGrouping: "always"
   });
   const fmt = value => value === null ? "—" : format.format(value);
   const map = $("#france"), slider = $("#hour"), play = $("#play");
+  map.setAttribute("aria-label", title + " des douze régions le " + data.day);
   const last = frames.length - 1;
-  let index = Math.max(0, frames.findIndex(f => f.hour === "14:00"));
+  const span = Math.max(1, last);
+  let index = data.latest ? last : Math.max(0, frames.findIndex(f => f.hour === "14:00"));
   let timer = null;
   let paused = false;
   let hovered = null;
@@ -48,11 +50,12 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   $(".gradient").style.background = hi === lo ? color(lo) : "linear-gradient(90deg," + colors.join(",") + ")";
   $(".na").hidden = values.length === frames.length * regions.length;
   slider.max = last;
+  slider.disabled = play.disabled = last === 0;
   $("#ticks").replaceChildren();
   frames.forEach((frame, i) => {
-    if (["00:00", "06:00", "12:00", "18:00", "23:30"].includes(frame.hour)) {
+    if (i === 0 || i === last || (["06:00", "12:00", "18:00"].includes(frame.hour) && last - i > span / 10)) {
       const tick = make("span", "", frame.hour);
-      tick.style.left = (100*i/last) + "%";
+      tick.style.left = (100*i/span) + "%";
       $("#ticks").append(tick);
     }
   });
@@ -60,7 +63,7 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   // La mini-courbe est interrompue en cas d'observation absente.
   const totals = frames.map(f => f.total).filter(x => x !== null);
   const low = Math.min(...totals), high = Math.max(...totals);
-  const x = i => 5 + 136 * i / last;
+  const x = i => 5 + 136 * i / span;
   const y = i => high === low ? 30 : 52 - 43 * (frames[i].total - low) / (high - low);
   const curves = $("#curves");
   curves.replaceChildren();
@@ -131,7 +134,7 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
     $("#next").disabled = i === last;
     slider.value = i;
     slider.setAttribute("aria-valuetext", frame.hour);
-    slider.style.setProperty("--progress", (i*100/last) + "%");
+    slider.style.setProperty("--progress", (i*100/span) + "%");
     $("#point").setAttribute("visibility", frame.total === null ? "hidden" : "visible");
     $("#point").setAttribute("cx", x(i));
     $("#point").setAttribute("cy", y(i));

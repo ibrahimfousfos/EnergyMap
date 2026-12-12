@@ -21,11 +21,13 @@ calendar = st.components.v2.component(
         <div id="picker" popover>
           <div class="months">
             <button id="prev" aria-label="Mois précédent">‹</button>
-            <select aria-label="Mois de 2025"></select>
+            <select id="mois" aria-label="Mois"></select>
+            <select id="annee" aria-label="Année"></select>
             <button id="next" aria-label="Mois suivant">›</button>
           </div>
           <div class="week"><b>Lu</b><b>Ma</b><b>Me</b><b>Je</b><b>Ve</b><b>Sa</b><b>Di</b></div>
           <div class="days"></div>
+          <button class="today">Aujourd’hui</button>
         </div>
     """,
     css=(ASSETS / "calendar.css").read_text(encoding="utf-8"),
@@ -39,14 +41,18 @@ def _save_date():
         selected = date.fromisoformat(st.session_state["calendar"]["selected"])
     except (TypeError, ValueError):
         return
-    if selected.year == 2025:
+    if st.session_state.first_day <= selected <= st.session_state.today:
         st.session_state.day = selected
 
 
 def select_day():
     calendar(
         key="calendar",
-        data={"date": st.session_state.day.isoformat()},
+        data={
+            "date": st.session_state.day.isoformat(),
+            "min": st.session_state.first_day.isoformat(),
+            "max": st.session_state.today.isoformat(),
+        },
         on_selected_change=_save_date,
     )
     return st.session_state.day

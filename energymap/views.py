@@ -73,7 +73,7 @@ def _time_axis(fig, data):
     fig.update_yaxes(fixedrange=True)
 
 
-def region_view(data, totals):
+def region_view(data, totals, partial=False):
     complete = data["consommation"].notna().all()
     peak = data.loc[data["consommation"].idxmax()] if complete else None
     production = totals[[m + "_mwh" for m in SOURCES]].sum(skipna=False)
@@ -82,8 +82,8 @@ def region_view(data, totals):
         card("Consommation", number(totals.consommation_mwh, 1), "MWh")
     with cells[1]:
         card(
-            "Pointe de consommation",
-            number(peak.consommation) if complete else "—",
+            "Pointe observée" if partial else "Pointe de consommation",
+            number(peak.consommation, int(peak.consommation % 1 != 0)) if complete else "—",
             "MW",
             f"à {peak.horaire}" if complete else "",
         )
@@ -104,7 +104,7 @@ def region_view(data, totals):
                 line=dict(width=3, color="#0b837c"),
                 fill="tozeroy",
                 fillcolor="rgba(39,178,154,.10)",
-                hovertemplate="%{y:,.0f} MW<extra></extra>",
+                hovertemplate="%{y:,.1f} MW<extra></extra>",
                 showlegend=False,
             )
         )
@@ -132,7 +132,7 @@ def region_view(data, totals):
                 x=data["horaire"],
                 y=data[key],
                 marker_color=COLORS[key],
-                hovertemplate="%{y:,.0f} MW<extra></extra>",
+                hovertemplate="%{y:,.1f} MW<extra></extra>",
             )
         fig.update_layout(barmode="stack", bargap=0.07)
         _time_axis(fig, data)

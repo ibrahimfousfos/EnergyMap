@@ -3,3 +3,4 @@ pandas==2.3.3
 plotly==6.6.0
 streamlit==1.55.0
 tzdata==2025.3
+filelock==3.20.3

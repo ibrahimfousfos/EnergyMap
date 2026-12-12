@@ -19,3 +19,4 @@ select { font-weight: 600; padding: 0 5px; }
 .week { margin: 12px 0 6px; color: #607582; font-size: 13px; }
 .days button { border-radius: 50%; font-size: 15px; }
 .days button[aria-pressed="true"] { background: #087c73; color: white; }
+.today { width: 100%; margin-top: 8px; color: #087c73; border-top: 1px solid #dfe7eb; }
