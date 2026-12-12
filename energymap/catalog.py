@@ -4,7 +4,7 @@ import csv
 import hashlib
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -42,11 +42,25 @@ def plan(directory: Path, source: str):
         print(name, start, stop, sum(r["n"] for r in rows), version, sep="\t")
 
 
-def row_count(path: Path):
+def region_counts(path: Path):
     with path.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.reader(file, delimiter=";")
-        check_schema(next(reader, []))
-        return sum(1 for _ in reader)
+        header = next(reader, [])
+        check_schema(header)
+        key = header.index("code_insee_region")
+        return Counter(row[key] for row in reader)
+
+
+def row_count(path: Path, previous: Path | None = None):
+    """Pendant la réindexation RTE, même un export conforme au catalogue peut perdre une région."""
+    counts = region_counts(path)
+    if set(counts) != set(CODES):
+        raise ValueError(f"{path.name} ne couvre pas les 12 régions attendues.")
+    if previous and previous.is_file():
+        lost = region_counts(previous) - counts
+        if lost:
+            raise ValueError(f"{path.name} perd des relevés pour les régions {', '.join(lost)}.")
+    return counts.total()
 
 
 def full_archive(path: Path, start: date, stop: date):
@@ -85,4 +99,4 @@ if __name__ == "__main__":
         ):
             raise SystemExit(1)
     else:
-        print(row_count(Path(sys.argv[2])))
+        print(row_count(Path(sys.argv[2]), Path(sys.argv[3]) if len(sys.argv) > 3 else None))

@@ -96,7 +96,9 @@ def check_regions(page: Page):
     month.click()
     month.fill("Octobre 2025")
     page.get_by_role("option", name="Octobre 2025", exact=True).click()
-    expect(page.locator('[data-testid="stAlert"]').first).to_contain_text("Données incomplètes")
+    expect(
+        page.locator('[data-testid="stAlert"]').filter(has_text="Données incomplètes")
+    ).to_be_visible()
     expect(table).to_contain_text("—")
 
 
@@ -113,6 +115,8 @@ def check_years(page: Page):
     picker.press("Escape")
     expect(page.locator(".year_table tbody tr")).to_have_count(2)
     expect(page.get_by_text("Bilan sur 11 mois complets", exact=False)).to_be_visible()
+    expect(page.get_by_text("Mois partiel", exact=False)).to_be_visible()
+    expect(page.locator(".st-key-chart_years .scatterlayer .trace .point")).to_have_count(24)
     area = page.get_by_role("combobox", name="Selected France continentale. Territoire")
     area.fill("Île-de-France")
     page.get_by_role("option", name="Île-de-France", exact=True).click()
@@ -128,7 +132,9 @@ def check_years(page: Page):
     expect(table).to_contain_text("+0,23")
     page.locator(".st-key-year_month input").fill("Octobre")
     page.get_by_role("option", name="Octobre", exact=True).click()
-    expect(page.get_by_text("Aucun bilan mensuel complet", exact=False)).to_be_visible()
+    expect(table).to_contain_text("Couverture")
+    expect(table).to_contain_text("99,87 %")
+    expect(table).not_to_contain_text("Écart avec")
 
 
 def check_national(page: Page):

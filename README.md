@@ -44,6 +44,8 @@ Les créneaux futurs ou entièrement vides du flux provisoire sont ignorés. Si 
 
 En mode **Années**, le profil mensuel superpose les courbes de janvier à décembre. Le tableau calcule le bilan sur les seuls mois terminés dont l’indicateur est complet pour toutes les années sélectionnées. La liste de ces mois figure sous le graphique. Vous pouvez aussi sélectionner un mois précis. Les écarts sont calculés par rapport à la première année chronologique, en MWh et en pourcentage pour les énergies, en points de pourcentage pour le ratio solaire. Les graphiques expriment les énergies en GWh (1 GWh = 1 000 MWh).
 
+Un **cercle creux** signale un mois terminé auquel il manque une ou deux demi-heures. Le graphique utilise les seules mesures disponibles et le survol donne leur nombre. Pour octobre 2025, cela représente 1 488 demi-heures sur 1 490 (99,87 %). En sélectionnant octobre, vous pouvez consulter les valeurs observées et leur couverture. Les mois partiels sont exclus du calcul des écarts. Le mois en cours et les mois auxquels il manque plus d’une heure restent vides.
+
 Par exemple, dans « Années », choisissez l’Île-de-France, la consommation, juin et les années 2024 et 2025. Les relevés donnent 4 360 964,5 MWh puis 4 596 869 MWh, soit une hausse de 235 904,5 MWh.
 
 Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. Les dates, les graphiques et la géométrie des régions fonctionnent sans service de tuiles externe.

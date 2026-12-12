@@ -1,5 +1,6 @@
 """Requêtes en lecture seule sur les tables préparées."""
 
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 import duckdb
@@ -83,6 +84,50 @@ def monthly_energy(years: list[int], code: str | None, today: date) -> pd.DataFr
     energy = rows.groupby("periode")[columns].sum(min_count=required)
     energy.columns = list(MEASURES)
     return indicators(energy)
+
+
+@dataclass(frozen=True)
+class PartialMonth:
+    value: float
+    observed: int
+    expected: int
+
+
+def partial_months(
+    monthly: pd.DataFrame, code: str | None, indicator: str, month: int | None = None
+) -> dict[tuple[int, int], PartialMonth]:
+    """Cumul observé pour le tracé si un mois terminé manque d'au plus une heure."""
+    gaps = monthly.index[monthly[indicator].isna()]
+    if month:
+        gaps = gaps[gaps.month == month]
+    if gaps.empty:
+        return {}
+
+    required = 1 if code else len(CODES)
+    columns = ", ".join(
+        f"CASE WHEN count({m}) = {required} THEN sum({m}) END AS {m}" for m in MEASURES
+    )
+    slots = query(
+        f"""SELECT date_trunc('month', jour)::DATE AS periode, instant, {columns}
+            FROM demi_heures WHERE date_trunc('month', jour) IN (SELECT unnest(?))
+                AND (? IS NULL OR code = ?)
+            GROUP BY periode, instant""",
+        gaps.date.tolist(),
+        code,
+        code,
+    )
+    # Toutes les composantes d'un ratio ou d'une production doivent couvrir les mêmes instants.
+    fields = {"production": list(SOURCES), "ratio_solaire": ["solaire", "consommation"]}
+    valid = slots.dropna(subset=fields.get(indicator, [indicator])).groupby("periode")
+    expected = slots.groupby("periode").size()
+    observed = valid.size()
+    energy = valid[list(MEASURES)].sum(min_count=1) * 0.5
+    result = {}
+    for period, value in indicators(energy)[indicator].dropna().items():
+        count, total = int(observed[period]), int(expected[period])
+        if 1 <= total - count <= 2:
+            result[period.year, period.month] = PartialMonth(value, count, total)
+    return result
 
 
 def compare_years(

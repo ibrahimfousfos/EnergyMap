@@ -55,7 +55,11 @@ partition() {
     # Le fuseau de la requête est Paris. date_heure est le champ typé de l'API.
     local condition="date_heure >= date'$begin' AND date_heure < date'$end'" received
     export_csv "$tmp/$name.csv" "$condition" || return 1
-    received=$(python -m energymap.catalog count "$tmp/$name.csv") || return 1
+    local check=(python -m energymap.catalog count "$tmp/$name.csv")
+    if [[ -s "$output.version" && "$force" != "--force" ]]; then
+        check+=("$output")
+    fi
+    received=$("${check[@]}") || return 1
     if [[ "$received" != "$count" ]]; then
         # Pendant une réindexation, le regroupement du catalogue peut être en retard.
         download "$tmp/$name.json" --get "$api/records" --data-urlencode "where=$condition" \

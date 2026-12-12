@@ -332,51 +332,79 @@ def signed(value):
     return ("+" if value > 0 else "") + number(value, 2)
 
 
-def year_table(values, colors, ratio):
+def year_table(values, colors, ratio, partials):
     first = values.index[0]
     reference = values.iloc[0]
     unit = "%" if ratio else "MWh"
     difference = "points" if ratio else "MWh"
-    relative = "" if ratio else "<th>Variation (%)</th>"
+    headers = f"<th>Année</th><th>Valeur ({unit})</th>"
+    if partials:
+        headers += "<th>Couverture</th>"
+    show_gaps = pd.notna(reference) and values.count() > 1
+    if show_gaps:
+        headers += f"<th>Écart avec {first} ({difference})</th>"
+        if not ratio:
+            headers += "<th>Variation (%)</th>"
     rows = []
     for year, value in values.items():
-        delta = value - reference if year != first else float("nan")
-        change = ""
-        if not ratio:
-            percent = 100 * delta / reference if reference > 0 else float("nan")
-            change = f"<td>{signed(percent)}</td>"
-        rows.append(f"""<tr>
-            <th scope="row"><i style="background:{colors[year]}"></i>{year}</th>
-            <td>{number(value, 2)}</td><td>{signed(delta)}</td>{change}</tr>""")
+        observed = partials.get(year)
+        cells = f"<td>{number(observed.value if observed else value, 2)}</td>"
+        if partials:
+            coverage = "100 %" if pd.notna(value) else "—"
+            if observed:
+                coverage = f"{number(100 * observed.observed / observed.expected, 2)} %"
+            cells += f"<td>{coverage}</td>"
+        if show_gaps:
+            delta = value - reference if year != first else float("nan")
+            cells += f"<td>{signed(delta)}</td>"
+            if not ratio:
+                percent = 100 * delta / reference if reference > 0 else float("nan")
+                cells += f"<td>{signed(percent)}</td>"
+        rows.append(
+            f'<tr><th scope="row"><i style="background:{colors[year]}"></i>{year}</th>{cells}</tr>'
+        )
     st.html(f"""<div class="scroll"><table class="year_table">
-        <thead><tr><th>Année</th><th>Valeur ({unit})</th>
-        <th>Écart avec {first} ({difference})</th>{relative}</tr></thead>
+        <thead><tr>{headers}</tr></thead>
         <tbody>{"".join(rows)}</tbody></table></div>""")
 
 
-def yearly_view(profiles, values, months, month, indicator):
+def yearly_view(profiles, values, months, month, indicator, partials):
     ratio = indicator == "ratio_solaire"
     label = YEAR_INDICATORS[indicator]
     colors = {year: YEAR_COLORS[i % len(YEAR_COLORS)] for i, year in enumerate(values.index)}
     unit, scale = ("%", 1) if ratio else ("GWh", 1000)
+    displayed = profiles.copy()
+    notes = pd.DataFrame("", index=profiles.index, columns=profiles.columns)
+    for (year, m), part in partials.items():
+        displayed.at[year, m] = part.value
+        notes.at[year, m] = f" · {number(part.observed)}/{number(part.expected)} demi-heures"
+    hover = "%{y:,.2f} " + unit + "%{customdata}<extra></extra>"
     if month:
         label = f"{label} en {MONTHS[month - 1]}"
     with st.container(border=True, key="chart_years"):
-        st.subheader(f"{label} · {unit}")
-        if (month and values.isna().all()) or profiles.isna().all().all():
-            st.info("Aucun bilan mensuel complet pour cet indicateur sur la période choisie.")
+        if partials and not month:
+            st.html(f"""<div class="profile-heading">
+                <h3>{escape(label)} · {unit}</h3>
+                <span>Mois partiel · au plus 1 h manquante</span>
+            </div>""")
+        else:
+            st.subheader(f"{label} · {unit}")
+        if (month and displayed[month].isna().all()) or displayed.isna().all().all():
+            st.info("Données insuffisantes pour cet indicateur sur la période choisie.")
             return
         fig = go.Figure()
         if month:
             fig.add_bar(
                 x=[str(year) for year in values.index],
-                y=values / scale,
+                y=displayed[month] / scale,
+                customdata=notes[month],
                 marker_color=list(colors.values()),
                 width=0.46,
-                hovertemplate="%{y:,.2f} " + unit + "<extra></extra>",
+                hovertemplate=hover,
             )
         else:
-            for i, (year, row) in enumerate(profiles.iterrows()):
+            for i, (year, row) in enumerate(displayed.iterrows()):
+                partial = notes.loc[year].ne("")
                 fig.add_scatter(
                     x=MONTH_SHORT,
                     y=row / scale,
@@ -387,9 +415,15 @@ def yearly_view(profiles, values, months, month, indicator):
                         width=2.6,
                         dash="solid" if i < len(YEAR_COLORS) else "dash",
                     ),
-                    marker=dict(size=7),
+                    marker=dict(
+                        opacity=1,
+                        size=[9 if flag else 5 for flag in partial],
+                        color=["white" if flag else colors[year] for flag in partial],
+                        line=dict(color=colors[year], width=2),
+                    ),
                     connectgaps=False,
-                    hovertemplate="%{y:,.2f} " + unit + "<extra></extra>",
+                    customdata=notes.loc[year],
+                    hovertemplate=hover,
                 )
         fig.update_xaxes(type="category", fixedrange=True)
         fig.update_yaxes(fixedrange=True)
@@ -399,6 +433,10 @@ def yearly_view(profiles, values, months, month, indicator):
             tickformat=",.2f" if ratio else ",.0f",
             rangemode="tozero" if month else "normal",
         )
+        if partials and month:
+            st.caption(
+                "Les valeurs partielles couvrent les demi-heures mesurées et sont exclues des écarts."
+            )
         if not months:
             st.info(
                 "Aucun mois complet commun à toutes les années. Choisissez un mois ou d’autres années."
@@ -410,9 +448,4 @@ def yearly_view(profiles, values, months, month, indicator):
                 st.caption(f"Bilan sur le seul mois complet en commun ({included}).")
             else:
                 st.caption(f"Bilan sur {len(months)} mois complets en commun ({included}).")
-        year_table(values, colors, ratio)
-        missing = values.isna().any() if month else profiles.isna().any().any()
-        if missing:
-            st.caption(
-                "Les mois incomplets ou en cours sont laissés vides. Les écarts utilisent l’année la plus ancienne comme référence."
-            )
+        year_table(values, colors, ratio, {y: p for (y, m), p in partials.items() if m == month})

@@ -7,7 +7,7 @@ import duckdb
 import pytest
 
 from energymap.config import DB, MEASURES, RAW
-from energymap.queries import compare_years, monthly_energy, national_day, series
+from energymap.queries import compare_years, monthly_energy, national_day, partial_months, series
 
 CSV = RAW / "eco2mix-2025.csv"
 pytestmark = pytest.mark.skipif(
@@ -140,3 +140,18 @@ def test_same_month_across_years(code):
     _, june, _ = compare_years(monthly, years, "consommation", 6)
     assert june[2025] == (4_596_869 if code else 31_636_151)
     assert june[2024] == (4_360_964.5 if code else 30_619_502)
+
+
+@pytest.mark.parametrize("code", ["11", None])
+def test_october_observations_are_separate_from_complete_totals(code):
+    years = [2024, 2025]
+    monthly = monthly_energy(years, code, date(2026, 1, 1))
+    partials = partial_months(monthly, code, "consommation")
+    assert set(partials) == {(2024, 10), (2025, 10)}
+    october = partials[2025, 10]
+    assert (october.observed, october.expected) == (1488, 1490)
+    assert october.value == (5_259_370 if code else 34_977_503.5)
+    profiles, values, common = compare_years(monthly, years, "consommation")
+    assert 10 not in common and len(common) == 11
+    assert values[2025] == pytest.approx(profiles.loc[2025, common].sum())
+    assert not partial_months(monthly, code, "consommation", 6)

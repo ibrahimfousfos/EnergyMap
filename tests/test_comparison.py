@@ -3,6 +3,7 @@
 import pandas as pd
 import pytest
 
+from energymap import queries
 from energymap.config import CODES, MEASURES
 from energymap.queries import compare_years, indicators, national_day
 
@@ -36,3 +37,17 @@ def test_one_missing_region_disables_only_affected_series():
     assert pd.isna(power.production.iloc[0]) and pd.isna(totals.eolien)
     assert totals.consommation == pytest.approx(12)
     assert totals.ratio_solaire == pytest.approx(50)
+
+
+def test_partial_ratio_uses_matching_times_and_limits_missing_hours(monkeypatch):
+    period = pd.Timestamp("2025-10-01")
+    monthly = pd.DataFrame({"ratio_solaire": [None]}, index=[period])
+    slots = pd.DataFrame(0.0, index=range(4), columns=MEASURES)
+    slots["periode"] = period
+    slots["consommation"] = [100, 300, 400, None]
+    slots["solaire"] = [10, 90, None, 50]
+    monkeypatch.setattr(queries, "query", lambda *args: slots)
+    partial = queries.partial_months(monthly, "11", "ratio_solaire")[2025, 10]
+    assert partial.value == 25
+    slots.loc[1, "solaire"] = None
+    assert not queries.partial_months(monthly, "11", "ratio_solaire")

@@ -79,6 +79,10 @@ h3, .stApp h3 { color: #103344; font-size: 19px; letter-spacing: -.35px; padding
 .year_table thead { background: #f3f7f8; }
 .year_table :is(td,th) { padding: 9px 14px; }
 .year_table td:first-of-type { font-weight: 650; color: #0c746e; }
+.profile-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.profile-heading h3 { margin: 0; }
+.profile-heading span { display: flex; align-items: center; gap: 7px; color: #536d79; font-size: 13px; }
+.profile-heading span::before { content: ""; width: 10px; height: 10px; border: 2px solid #536d79; border-radius: 50%; }
 .sources { color: #5c7480; display: flex; align-items: center; justify-content: space-between; font-size: 13px; gap: 8px; flex-wrap: wrap; padding: 0 3px; }
 .sources .sep { color: #c2ced3; margin: 0 6px; }
 .sources a { color: #355e6e; text-decoration: none; font-weight: 550; margin-left: 4px; }

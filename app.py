@@ -10,7 +10,15 @@ import streamlit as st
 from energymap.calendar_fr import select_day
 from energymap.config import DB, next_month, paris_today
 from energymap.map_view import INDICATORS, display_map
-from energymap.queries import compare_years, monthly_energy, national_day, query, series, summary
+from energymap.queries import (
+    compare_years,
+    monthly_energy,
+    national_day,
+    partial_months,
+    query,
+    series,
+    summary,
+)
 from energymap.sync import PARIS, get_status
 from energymap.views import (
     MONTHS,
@@ -250,9 +258,11 @@ def compare_by_year(regions, q):
     if len(years) < 2:
         st.info("Sélectionnez au moins deux années pour les comparer.")
         return
-    monthly = monthly_energy(years, None if code == "fr" else code, st.session_state.today)
+    region = None if code == "fr" else code
+    monthly = monthly_energy(years, region, st.session_state.today)
     profiles, values, months = compare_years(monthly, years, indicator, month or None)
-    yearly_view(profiles, values, months, month, indicator)
+    partials = partial_months(monthly, region, indicator, month)
+    yearly_view(profiles, values, months, month, indicator, partials)
 
 
 def footer(q):

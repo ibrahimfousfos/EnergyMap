@@ -9,6 +9,7 @@ import duckdb
 import pytest
 
 from energymap import ingest, sync
+from energymap.catalog import row_count
 from energymap.config import CODES, MEASURES, REQUIRED, paris_today
 
 
@@ -105,3 +106,22 @@ def test_next_check_follows_completion_across_dst(tmp_path, monkeypatch):
     assert sync.synchronize()
     assert sync.get_status()["succes"] == "2025-03-30T01:45:00+01:00"
     assert sync.get_status()["prochaine"] == "2025-03-30T03:15:00+02:00"
+
+
+def test_reindexing_must_not_remove_a_region_from_cached_month(tmp_path):
+    def write_export(name, codes):
+        path = tmp_path / name
+        with path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(file, fieldnames=sorted(REQUIRED), delimiter=";")
+            writer.writeheader()
+            writer.writerows({"code_insee_region": code} for code in codes)
+        return path
+
+    original = write_export("cache.csv", CODES * 2)
+    missing = write_export("region_absente.csv", CODES[:-1] * 2)
+    extended = write_export("export_suivant.csv", CODES * 2 + (CODES[0],))
+    with pytest.raises(ValueError, match="12 régions"):
+        row_count(missing, original)
+    with pytest.raises(ValueError, match="perd des relevés"):
+        row_count(original, extended)
+    assert row_count(extended, original) == 25
