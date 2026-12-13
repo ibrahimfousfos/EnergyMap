@@ -8,6 +8,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from energymap.analysis import autonomy, hourly_series
+from energymap.analysis_view import autonomy_view, correlation_view, heatmap_view
 from energymap.calendar_fr import select_day
 from energymap.config import DB, next_month, paris_today
 from energymap.map_view import INDICATORS, display_map
@@ -34,6 +36,7 @@ from energymap.weather import REFRESH, weather_day
 from energymap.weather_view import choose_weather_field, region_weather, weather_map
 
 MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Bilan national", "Fiche région", "Comparateur"
+ANALYSIS = "Analyses"
 DAYS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
 ASSETS = Path(__file__).parent / "energymap" / "assets"
 SOURCE = "https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/"
@@ -43,13 +46,13 @@ GEO = "https://www.data.gouv.fr/datasets/contours-administratifs"
 
 def header(q):
     with st.container(key="header"):
-        brand, navigation, years = st.columns([1.05, 3.8, 0.8], vertical_alignment="center")
+        brand, navigation, years = st.columns([1.05, 4.45, 0.7], vertical_alignment="center")
         with brand:
             st.html('<div class="brand">EnergyMap</div>')
         with navigation:
             page = st.radio(
                 "Navigation",
-                (MAP, NATIONAL, REGION, COMPARE),
+                (MAP, NATIONAL, REGION, COMPARE, ANALYSIS),
                 horizontal=True,
                 label_visibility="collapsed",
                 key="nav",
@@ -66,6 +69,31 @@ def date_label(day):
 
 def month_label(day):
     return f"{MONTHS[day.month - 1].capitalize()} {day.year}"
+
+
+def _update_analysis_day():
+    """Conserver le jour choisi si possible lors du passage au bilan quotidien."""
+    month = st.session_state.analysis_month
+    requested = month + timedelta(days=st.session_state.day.day - 1)
+    st.session_state.day = min(
+        requested, next_month(month) - timedelta(days=1), st.session_state.today
+    )
+
+
+def select_month(key, on_change=None):
+    month = st.session_state.first_day.replace(day=1)
+    months = []
+    while month <= st.session_state.today:
+        months.append(month)
+        month = next_month(month)
+    return st.selectbox(
+        "Mois",
+        months,
+        index=months.index(st.session_state.day.replace(day=1)),
+        format_func=month_label,
+        key=key,
+        on_change=on_change,
+    )
 
 
 def heading(title, subtitle):
@@ -183,10 +211,15 @@ def daily_page(page, regions, q):
             "Série incomplète. Les mesures manquantes et les totaux concernés sont indiqués par un tiret."
         )
     if page == MAP:
+        if indicator == "couverture":
+            st.caption(
+                "Production des six filières divisée par la consommation de la demi-heure. À 100 %, elles sont égales."
+            )
         # Au dernier jour disponible, ouvrir la carte sur la dernière observation de l'indicateur.
         latest = day == q.dernier.date()
         if latest:
-            observed = data.loc[data[indicator].notna(), "instant"]
+            valid = data.complet if indicator == "couverture" else data[indicator].notna()
+            observed = data.loc[valid, "instant"]
             if not observed.empty:
                 data = data[data["instant"] <= observed.max()]
         display_map(data, indicator, DB.stat().st_mtime_ns, latest=latest)
@@ -250,21 +283,7 @@ def compare_regions(regions, q):
     with period:
         monthly = st.selectbox("Période", ["Journée", "Mois"]) == "Mois"
     with calendar:
-        if monthly:
-            first_month = st.session_state.first_day.replace(day=1)
-            months = []
-            while first_month <= st.session_state.today:
-                months.append(first_month)
-                first_month = next_month(first_month)
-            day = st.selectbox(
-                "Mois",
-                months,
-                index=months.index(st.session_state.day.replace(day=1)),
-                format_func=month_label,
-                key="month",
-            )
-        else:
-            day = select_day()
+        day = select_month("month") if monthly else select_day()
     through = cutoff(day, q, monthly)
     totals = summary(day, monthly, through)
     if totals.empty or not totals["recus"].any():
@@ -314,6 +333,58 @@ def compare_by_year(regions, q):
     profiles, values, months = compare_years(monthly, years, indicator, month or None)
     partials = partial_months(monthly, region, indicator, month)
     yearly_view(profiles, values, months, month, indicator, partials)
+
+
+def analysis_page(regions, q):
+    titles = {
+        "Heatmap": "Consommation horaire",
+        "Corrélations": "Météo et électricité",
+        "Autonomie": "Autonomie électrique",
+    }
+    with st.container(key="analysis_filters"):
+        title, tabs = st.columns([1, 1.15], vertical_alignment="center")
+        with tabs:
+            mode = st.radio(
+                "Analyse",
+                list(titles),
+                horizontal=True,
+                label_visibility="collapsed",
+                key="analysis_mode",
+                width="stretch",
+            )
+        left, right = st.columns(2)
+        with left:
+            monthly = True
+            if mode == "Autonomie":
+                monthly = (
+                    st.selectbox("Période", ["Mois", "Journée"], key="coverage_period") == "Mois"
+                )
+            else:
+                options = {"fr": "France continentale", **regions} if mode == "Heatmap" else regions
+                code = st.selectbox(
+                    "Territoire" if mode == "Heatmap" else "Région",
+                    list(options),
+                    format_func=options.get,
+                    index=list(options).index(st.session_state.region),
+                )
+                if code != "fr":
+                    st.session_state.region = code
+        with right:
+            day = select_month("analysis_month", _update_analysis_day) if monthly else select_day()
+        with title:
+            period = month_label(day) if monthly else date_label(day)
+            heading(titles[mode], f"{period} · Heure de Paris")
+    latest = q.dernier.to_pydatetime()
+    if mode == "Autonomie":
+        autonomy_view(autonomy(day, monthly, latest), regions)
+        return
+    hours = hourly_series(day, None if code == "fr" else code, latest)
+    if hours.empty:
+        st.info("Aucune heure RTE complète n’est encore disponible pour ce mois.")
+    elif mode == "Heatmap":
+        heatmap_view(hours, day, options[code])
+    else:
+        correlation_view(hours, day, code, regions[code])
 
 
 def footer(q):
@@ -416,6 +487,8 @@ def main():
     freshness(q.dernier, version, st.session_state.today)
     if page == COMPARE:
         compare_page(regions, q)
+    elif page == ANALYSIS:
+        analysis_page(regions, q)
     else:
         daily_page(page, regions, q)
     footer(q)

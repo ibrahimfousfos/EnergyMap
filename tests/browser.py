@@ -198,6 +198,42 @@ def check_weather(page: Page):
     expect(page.locator("#title")).to_have_text("Précipitations")
 
 
+def check_analyses(page: Page):
+    page.get_by_text("Analyses", exact=True).click()
+    expect(page.locator(".heat-info")).to_contain_text("744 / 745")
+    expect(page.locator(".st-key-heat_panel .heatmaplayer image")).to_have_count(2)
+    page.locator(".st-key-analysis_month input").fill("Juin 2025")
+    page.get_by_role("option", name="Juin 2025", exact=True).click()
+    expect(page.locator(".heat-info")).to_contain_text("720 / 720")
+    expect(page.locator(".heat-info")).to_contain_text("8 492,5 MW")
+    if os.getenv("ENERGYMAP_TEST_WEATHER"):
+        page.get_by_text("Corrélations", exact=True).click()
+        expect(page.locator(".pair-key")).to_contain_text("720 / 720")
+        solar = page.locator(".st-key-pair_metric label").filter(has_text="Rayonnement")
+        expect(solar).to_contain_text("+0,93")
+        solar.click()
+        expect(page.locator(".st-key-correlation_panel")).to_contain_text("Solaire (MW)")
+        expect(page.locator(".st-key-correlation_panel .point")).to_have_count(720)
+    page.get_by_text("Autonomie", exact=True).click()
+    expect(page.locator(".coverage tbody tr")).to_have_count(12)
+    expect(page.locator(".coverage tbody tr").first).to_contain_text("487,2 %")
+    page.locator(".st-key-coverage_period [data-baseweb='select']").click()
+    page.get_by_role("option", name="Journée", exact=True).click()
+    expect(page.locator("#date")).to_have_value("26/06/2025")
+    page.locator("#date").fill("18/06/2025")
+    page.locator("#date").press("Enter")
+    row = page.locator(".coverage tbody tr").filter(has_text="Hauts-de-France")
+    expect(row).to_contain_text("100,6 %")
+    expect(row).to_contain_text("54,2 %")
+    page.get_by_text("Carte de France", exact=True).click()
+    page.get_by_text("Électricité", exact=True).click()
+    page.locator(".st-key-indicator input").fill("Autonomie")
+    page.get_by_role("option", name="Autonomie électrique", exact=True).click()
+    expect(page.locator("#scope")).to_have_text("Couverture des 12 régions")
+    expect(page.locator("#max")).to_contain_text("%")
+    expect(page.locator("#total")).not_to_have_text("—")
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
@@ -214,6 +250,7 @@ if __name__ == "__main__":
         if os.getenv("ENERGYMAP_TEST_WEATHER"):
             check_weather(page)
             print("Carte météo et rapprochement horaire avec les trois séries RTE vérifiés.")
+        check_analyses(page)
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors
         browser.close()

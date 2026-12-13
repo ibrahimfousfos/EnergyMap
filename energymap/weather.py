@@ -12,7 +12,7 @@ import pandas as pd
 import requests
 from filelock import FileLock
 
-from energymap.config import DATA, TIMEZONE
+from energymap.config import DATA, TIMEZONE, next_month
 
 ARCHIVE = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST = "https://api.open-meteo.com/v1/forecast"
@@ -51,20 +51,20 @@ METRICS = {
 
 
 @dataclass
-class WeatherDay:
+class WeatherPeriod:
     hourly: pd.DataFrame
     archive: bool
     fetched: float
     stale: bool = False
 
 
-def download(day: date, archive: bool) -> list:
-    # Deux dates UTC couvrent la journée de Paris, y compris le dernier intervalle horaire.
+def download(day: date, archive: bool, end: date) -> list:
+    # La veille UTC couvre le début de la première journée à Paris.
     params = {
         "latitude": ",".join(str(city[1]) for city in CITIES.values()),
         "longitude": ",".join(str(city[2]) for city in CITIES.values()),
         "start_date": (day - timedelta(days=1)).isoformat(),
-        "end_date": day.isoformat(),
+        "end_date": end.isoformat(),
         "hourly": ",".join(METRICS),
         "timezone": "GMT",
         "timeformat": "unixtime",
@@ -76,11 +76,13 @@ def download(day: date, archive: bool) -> list:
     return response.json()
 
 
-def parse(day: date, payload: list) -> pd.DataFrame:
-    """Construire 23, 24 ou 25 heures locales sans confondre les deux 02 h d'automne."""
-    hours = pd.date_range(day, day + timedelta(days=1), inclusive="left", freq="h", tz=TIMEZONE)
+def parse(day: date, payload: list, end: date | None = None) -> pd.DataFrame:
+    """Construire les heures locales sans confondre les deux 02 h d'automne."""
+    hours = pd.date_range(
+        day, (end or day) + timedelta(days=1), inclusive="left", freq="h", tz=TIMEZONE
+    )
     labels = hours.strftime("%H:%M")
-    repeated = labels.duplicated(keep=False)
+    repeated = hours.tz_localize(None).duplicated(keep=False)
     labels = labels.where(~repeated, hours.strftime("%H:%M UTC%z").str[:-2])
     if not isinstance(payload, list) or len(payload) != len(CITIES):
         raise ValueError("Nombre de villes inattendu.")
@@ -95,7 +97,9 @@ def parse(day: date, payload: list) -> pd.DataFrame:
         utc = pd.to_datetime(raw["time"], unit="s", utc=True)
         if not utc.is_unique or not utc.is_monotonic_increasing:
             raise ValueError("Horodatages météo invalides.")
-        table = pd.DataFrame({"instant": hours, "horaire": labels, "code": code, "jour": day})
+        table = pd.DataFrame(
+            {"instant": hours, "horaire": labels, "code": code, "jour": hours.date}
+        )
         for key, metric in METRICS.items():
             if item["hourly_units"][key] != metric.unit:
                 raise ValueError(f"Unité inattendue pour {key}.")
@@ -110,14 +114,13 @@ def parse(day: date, payload: list) -> pd.DataFrame:
         tables.append(table)
     hourly = pd.concat(tables, ignore_index=True)
     if hourly[list(METRICS)].isna().all().all():
-        raise ValueError("Aucune donnée météo pour cette journée.")
+        raise ValueError("Aucune donnée météo pour cette période.")
     return hourly
 
 
-def weather_day(day: date, today: date, folder: Path = DATA / "weather") -> WeatherDay | None:
-    """Un export par date pour les 12 villes. Conserver le dernier export valide en cas de panne."""
-    archive = (today - day).days >= 7
-    path = folder / f"{day}.json"
+def _period(day: date, end: date, archive: bool, folder: Path) -> WeatherPeriod | None:
+    """Conserver le dernier export valide des 12 villes en cas de panne."""
+    path = folder / (f"{day}.json" if day == end else f"{day}_{end}.json")
     saved = None
     try:
         folder.mkdir(parents=True, exist_ok=True)
@@ -128,15 +131,15 @@ def weather_day(day: date, today: date, folder: Path = DATA / "weather") -> Weat
                     fetched = float(old["fetched"])
                     if not math.isfinite(fetched) or not 0 < fetched <= time.time():
                         raise ValueError("Date de téléchargement météo invalide.")
-                    saved = WeatherDay(parse(day, old["data"]), old["archive"], fetched)
+                    saved = WeatherPeriod(parse(day, old["data"], end), old["archive"], fetched)
                     if saved.archive == archive and (
                         archive or time.time() - saved.fetched < REFRESH
                     ):
                         return saved
                 except (KeyError, TypeError, ValueError, OverflowError):
                     logging.warning("Cache météo invalide pour le %s.", day)
-            payload = download(day, archive)
-            new = WeatherDay(parse(day, payload), archive, time.time())
+            payload = download(day, archive, end)
+            new = WeatherPeriod(parse(day, payload, end), archive, time.time())
             doc = {"archive": archive, "fetched": new.fetched, "data": payload}
             staging = path.with_suffix(".tmp")
             staging.write_text(json.dumps(doc), encoding="utf-8")
@@ -147,6 +150,25 @@ def weather_day(day: date, today: date, folder: Path = DATA / "weather") -> Weat
         if saved is not None:
             saved.stale = True
         return saved
+
+
+def weather_day(day: date, today: date, folder: Path = DATA / "weather") -> WeatherPeriod | None:
+    return _period(day, day, (today - day).days >= 7, folder)
+
+
+def weather_month(
+    month: date, today: date, folder: Path = DATA / "weather"
+) -> list[WeatherPeriod | None]:
+    """Grouper le mois en deux requêtes au maximum, sans chevauchement de modèles."""
+    start = month.replace(day=1)
+    stop = min(next_month(start), today + timedelta(days=1))
+    recent = today - timedelta(days=6)
+    batches = []
+    if start < min(stop, recent):
+        batches.append(_period(start, min(stop, recent) - timedelta(days=1), True, folder))
+    if max(start, recent) < stop:
+        batches.append(_period(max(start, recent), stop - timedelta(days=1), False, folder))
+    return batches
 
 
 def hourly_power(data: pd.DataFrame, field: str) -> pd.Series:

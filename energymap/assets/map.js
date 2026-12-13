@@ -33,31 +33,40 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   // Le domaine est calculé une seule fois pour les 12 régions et toute la journée.
   const values = frames.flatMap(f => Object.values(f.values)).filter(v => v !== null);
   const lo = values.length ? (unit === "°C" ? Math.min(...values) : Math.min(0, ...values)) : 0;
-  const hi = values.length ? Math.max(...values) : 0;
+  const hi = data.coverage ? Math.max(100, ...values) : values.length ? Math.max(...values) : 0;
   const palettes = {
     "°C": ["#315fa4", "#70b5d7", "#d4e9e9", "#ffdf97", "#ed8853", "#ac3746"],
     "km/h": ["#e6f4f3", "#96d9d5", "#48b2cb", "#3775af", "#3f4086"],
     "W/m²": ["#fff4d8", "#fbd576", "#f4a037", "#dc6227", "#9d3323"],
     "mm": ["#ecf5fb", "#a9d8f4", "#4dabe0", "#316cb9", "#293a87"]
   };
-  const colors = palettes[unit] ?? ["#d8f3e9", "#8edec9", "#38bcab", "#108786", "#125f73", "#123853"];
+  const colors = data.coverage ? ["#c56124", "#ffdfac", "#96e3ca", "#0c8981", "#123853"] :
+    palettes[unit] ?? ["#d8f3e9", "#8edec9", "#38bcab", "#108786", "#125f73", "#123853"];
   const rgb = colors.map(c => c.match(/\w\w/g).map(x => parseInt(x, 16)));
   const level = v => (v - lo) / (hi - lo || 1);
   function color(value) {
     if (value === null) return [220, 227, 230];
-    const t = level(value) * (rgb.length - 1);
+    // Changer de teinte au seuil de couverture, même si le maximum varie selon la date.
+    const t = data.coverage
+      ? (value < 100 ? (value - lo) / (100 - lo) : 2 + 2 * (value - 100) / (hi - 100 || 1))
+      : level(value) * (rgb.length - 1);
     const i = Math.min(Math.floor(t), rgb.length - 2);
     return rgb[i].map((c, j) => Math.round(c + (rgb[i+1][j] - c) * (t-i)));
   }
   $("#title").textContent = title;
   root.querySelectorAll(".unit").forEach(el => { el.textContent = unit; });
-  $("#scope").textContent = cities ? "Moyenne des 12 villes" :
+  $("#scope").textContent = data.coverage ? "Couverture des 12 régions" : cities ? "Moyenne des 12 villes" :
     unit === "%" ? "Ratio des 12 régions" : "Total des 12 régions";
   $("#spark").setAttribute("aria-label", cities ? "Moyenne des 12 villes sur la journée" : "Évolution sur la journée");
   $(".ranking strong").textContent = cities ? "Classement des villes" : "Classement régional";
   $("#min").textContent = fmt(lo);
   $("#max").textContent = fmt(hi) + " " + unit;
-  $(".gradient").style.background = hi === lo ? colors[0] : "linear-gradient(90deg," + colors.join(",") + ")";
+  const stops = colors.slice();
+  if (data.coverage) {
+    stops[1] += " " + 100 * level(100) + "%";
+    stops[2] += " " + 100 * level(100) + "%";
+  }
+  $(".gradient").style.background = hi === lo ? colors[0] : "linear-gradient(90deg," + stops.join(",") + ")";
   $(".na").hidden = values.length === frames.length * regions.length;
   slider.max = last;
   slider.disabled = play.disabled = last === 0;

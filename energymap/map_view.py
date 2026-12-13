@@ -17,6 +17,7 @@ INDICATORS = {
     "solaire": "Solaire",
     "eolien": "Éolien",
     "ratio_solaire": "Solaire / consommation",
+    "couverture": "Autonomie électrique",
     **SOURCES,
 }
 # Points d'ancrage des valeurs à l'intérieur des contours (longitude, latitude).
@@ -77,6 +78,10 @@ def shapes(version: int) -> list[dict]:
 
 
 def frames(data: pd.DataFrame, indicator: str) -> list[dict]:
+    if indicator == "couverture":
+        production = data[list(SOURCES)].sum(axis=1, skipna=False)
+        demand = data.consommation.where(data.consommation > 0)
+        data = data.assign(production=production, couverture=100 * production / demand)
     result = []
     for _, group in data.groupby("instant", sort=False):
         values = {
@@ -84,10 +89,11 @@ def frames(data: pd.DataFrame, indicator: str) -> list[dict]:
             for code, value in zip(group["code"], group[indicator], strict=True)
         }
         total = None
-        if indicator == "ratio_solaire":
+        if indicator in ("ratio_solaire", "couverture"):
             consumption = group["consommation"].sum()
-            if group[["consommation", "solaire"]].notna().all().all() and consumption > 0:
-                total = float(100 * group["solaire"].sum() / consumption)
+            numerator = "solaire" if indicator == "ratio_solaire" else "production"
+            if group[["consommation", numerator]].notna().all().all() and consumption > 0:
+                total = float(100 * group[numerator].sum() / consumption)
         elif None not in values.values():
             total = sum(values.values())
             if indicator in METRICS:
@@ -107,8 +113,13 @@ def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False, 
         "frames": frames(data, indicator),
         "day": data["jour"].iloc[0].strftime("%d/%m/%Y"),
         "title": metric.name if metric else INDICATORS[indicator],
-        "unit": metric.unit if metric else "%" if indicator == "ratio_solaire" else "MW",
+        "unit": metric.unit
+        if metric
+        else "%"
+        if indicator in ("ratio_solaire", "couverture")
+        else "MW",
         "cities": {code: city[0] for code, city in CITIES.items()} if metric else None,
+        "coverage": indicator == "couverture",
         "initial": initial,
         "latest": latest,
     }

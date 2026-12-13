@@ -97,7 +97,7 @@ def test_validation():
 def test_cache_promotion_and_failure(tmp_path, monkeypatch):
     calls = []
 
-    def fake_download(day, archive):
+    def fake_download(day, archive, end):
         calls.append(archive)
         return example(day)
 
@@ -111,7 +111,7 @@ def test_cache_promotion_and_failure(tmp_path, monkeypatch):
     assert weather_day(DAY, DAY, tmp_path).fetched == clock[0]
     assert calls == [False, False]
 
-    def unavailable(day, archive):
+    def unavailable(day, archive, end):
         raise TimeoutError("hors ligne")
 
     monkeypatch.setattr(weather, "download", unavailable)
