@@ -2,7 +2,7 @@
 
 **M2 MoSEF · Ingénierie du code**
 
-EnergyMap montre la production et la consommation électriques de 12 régions de France continentale. À l’ouverture, la carte se place sur la dernière demi-heure disponible. Le calendrier permet de remonter au début de l’historique régional de RTE, le 1er janvier 2013, ou de revenir à « Aujourd’hui ».
+EnergyMap montre la production et la consommation électriques de 12 régions de France continentale et permet de les rapprocher de la météo de leurs chefs-lieux. À l’ouverture, la carte se place sur la dernière demi-heure disponible. Le calendrier permet de remonter au début de l’historique régional de RTE, le 1er janvier 2013, ou de revenir à « Aujourd’hui ».
 
 ## Lancer l’application sous Linux
 
@@ -37,9 +37,9 @@ Les créneaux futurs ou entièrement vides du flux provisoire sont ignorés. Si 
 
 ## Explorer les quatre vues
 
-- **Carte de France**. Choisissez une date, puis la consommation, une filière ou le ratio solaire. Le curseur parcourt la journée par demi-heures. « Rejouer la journée » anime la carte avec une échelle de couleurs fixe pour tout le jour. Un clic sur une région ou son classement ouvre sa fiche.
+- **Carte de France**. Choisissez une date et basculez entre « Électricité » et « Météo ». Le curseur avance par demi-heures pour l’électricité et par heures pour la météo. « Rejouer la journée » anime la carte avec une échelle de couleurs fixe pour tout le jour. Un clic sur la carte ou dans le classement ouvre la fiche correspondante.
 - **Bilan national**. La courbe présente la consommation et la production des 12 régions de France continentale en MW. La pointe correspond au maximum de leur consommation additionnée à chaque instant. Le bilan en GWh et le mix par filière portent sur la journée choisie ou sur les demi-heures déjà reçues pour aujourd’hui. La Corse et les territoires ultramarins sont hors du périmètre des exports régionaux utilisés.
-- **Fiche région**. La courbe de consommation indique la première demi-heure de pointe. Les barres empilées montrent les puissances par filière. Les cartes chiffrées donnent les énergies et le ratio du jour. Pour aujourd’hui, le calcul va de minuit à la dernière demi-heure disponible.
+- **Fiche région**. La courbe de consommation indique la première demi-heure de pointe. Les barres empilées montrent les puissances par filière. Les cartes chiffrées donnent les énergies et le ratio du jour. Pour aujourd’hui, le calcul va de minuit à la dernière demi-heure disponible. Le graphique météo compare la ville et la région, heure par heure.
 - **Comparateur**. « Régions » compare deux régions sur la même journée ou le même mois, jusqu’au même instant pour la période en cours. « Années » permet de choisir la France continentale ou une région, un indicateur et au moins deux années.
 
 En mode **Années**, le profil mensuel superpose les courbes de janvier à décembre. Le tableau calcule le bilan sur les seuls mois terminés dont l’indicateur est complet pour toutes les années sélectionnées. La liste de ces mois figure sous le graphique. Vous pouvez aussi sélectionner un mois précis. Les écarts sont calculés par rapport à la première année chronologique, en MWh et en pourcentage pour les énergies, en points de pourcentage pour le ratio solaire. Les graphiques expriment les énergies en GWh (1 GWh = 1 000 MWh).
@@ -49,6 +49,27 @@ Un **cercle creux** signale un mois terminé auquel il manque une ou deux demi-h
 Par exemple, dans « Années », choisissez l’Île-de-France, la consommation, juin et les années 2024 et 2025. Les relevés donnent 4 360 964,5 MWh puis 4 596 869 MWh, soit une hausse de 235 904,5 MWh.
 
 Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. Les dates, les graphiques et la géométrie des régions fonctionnent sans service de tuiles externe.
+
+## Météo et électricité
+
+Pour essayer, passez sur **Carte de France → Météo**, choisissez le **18 juin 2025**, puis « Rayonnement solaire ». Cliquez sur l’Île-de-France. La fiche superpose le rayonnement à Paris (axe droit) et la puissance solaire régionale (axe gauche). Cliquez sur les autres indicateurs pour changer de courbe.
+
+![Rayonnement à Paris et production solaire en Île-de-France le 18 juin 2025](docs/meteo.png)
+
+| Indicateur météo | Valeur horaire au chef-lieu | Résumé de la journée | Série électrique régionale |
+| --- | --- | --- | --- |
+| Température | À 2 m du sol, en °C | Minimum et maximum horaires | Consommation |
+| Vent | À 10 m du sol, en km/h | Vitesse maximale parmi les valeurs horaires | Éolien |
+| Rayonnement solaire | Flux moyen reçu sur un plan horizontal, en W/m² | Somme des flux moyens × 1 h, divisée par 1 000, en kWh/m² | Solaire |
+| Précipitations | Cumul de l’heure, en mm | Cumul en mm | Consommation |
+
+Chaque zone colorée représente la météo modélisée aux coordonnées de son **chef-lieu**. Le classement indique les villes. La moyenne des 12 villes donne le même poids à chacune et exige 12 valeurs. Ces points locaux ne mesurent ni la météo moyenne de toute une région ni le vent à hauteur des turbines. Les courbes permettent de comparer des variations sans établir de causalité.
+
+Les données proviennent d’[Open-Meteo](https://open-meteo.com/), sous [licence CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr). EnergyMap utilise la [réanalyse ERA5](https://open-meteo.com/en/docs/historical-weather-api) à partir de sept jours de recul et les [modèles de prévision](https://open-meteo.com/en/docs) pour les jours plus récents. La météo d’aujourd’hui inclut les prévisions jusqu’à la fin de la journée. L’électricité s’arrête aux dernières mesures RTE. L’[API gratuite](https://open-meteo.com/en/terms) convient à cet usage universitaire non commercial, sans clé.
+
+Le [module météo](energymap/weather.py) demande les 12 villes ensemble, uniquement à l’ouverture d’une vue météo ou d’une fiche. Il conserve la réponse validée par date dans `data/weather/`, dans le même volume que les données RTE. Les archives sont réutilisées. Avec la vue ouverte, les données récentes sont revérifiées après 30 minutes. En cas d’échec, un message signale la réutilisation du cache ou l’absence de météo. Les calculs électriques restent indépendants.
+
+Les horodatages UTC sont convertis en heure de Paris, y compris les journées de 23 ou 25 heures. À 14 h, les courbes indiquent la température et le vent de 14 h, le rayonnement et les précipitations de 14 h à 15 h, et la puissance moyenne des relevés de 14 h et 14 h 30. Open-Meteo fournit le rayonnement et les précipitations à la fin de l’intervalle. Si une demi-heure électrique manque, la courbe électrique est interrompue pour cette heure.
 
 ## Indicateurs et qualité
 
@@ -114,3 +135,5 @@ python -m pip install playwright
 python -m playwright install --with-deps chromium
 python tests/browser.py
 ```
+
+Les tests unitaires météo fonctionnent hors ligne. Pour vérifier aussi le parcours dans le navigateur avec les réponses réelles d’Open-Meteo, utilisez `ENERGYMAP_TEST_WEATHER=1 python tests/browser.py` sur l’application démarrée.

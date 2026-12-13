@@ -1,5 +1,6 @@
 """Point d'entrée Streamlit d'EnergyMap."""
 
+import time
 from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -29,6 +30,8 @@ from energymap.views import (
     region_view,
     yearly_view,
 )
+from energymap.weather import REFRESH, weather_day
+from energymap.weather_view import choose_weather_field, region_weather, weather_map
 
 MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Bilan national", "Fiche région", "Comparateur"
 DAYS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
@@ -84,7 +87,7 @@ def source_note(data, through):
         return
     source = " et ".join(sorted(names)).replace("Données temps réel", "Données provisoires RTE")
     if through:
-        end = pd.Timestamp(through) + pd.Timedelta(minutes=30)
+        end = pd.Timestamp(through) + timedelta(minutes=30)
         st.caption(
             f"{source} · Mesures disponibles jusqu’au {end:%d/%m/%Y à %H:%M} (heure de Paris)."
         )
@@ -92,21 +95,58 @@ def source_note(data, through):
         st.caption(source)
 
 
+def show_weather(day, code=None, data=None):
+    with st.spinner("Chargement de la météo…"):
+        weather = weather_day(day, st.session_state.today)
+    if weather is None or weather.stale:
+        st.session_state.weather_next = time.time() + 300
+        if weather is None:
+            st.info(
+                "Météo indisponible pour cette date. Les données électriques restent accessibles."
+            )
+            return
+        fetched = datetime.fromtimestamp(weather.fetched, PARIS)
+        st.warning(f"Météo non actualisée. Dernier téléchargement le {fetched:%d/%m à %H:%M}.")
+    elif not weather.archive:
+        st.session_state.weather_next = weather.fetched + REFRESH
+    if code is None:
+        weather_map(weather, st.session_state.weather_field, day)
+    else:
+        region_weather(weather, code, data)
+
+
 def daily_page(page, regions, q):
     code = None
+    weather_mode = False
     with st.container(key="filters"):
-        widths = [3.65, 1] if page == NATIONAL else [2.3, 1, 1.35]
-        title_col, date_col, *filters = st.columns(widths, vertical_alignment="bottom")
-        with date_col:
+        widths = {NATIONAL: [3.65, 1], REGION: [2.3, 1, 1.35], MAP: [1.75, 1.2, 1, 1.3]}
+        columns = st.columns(widths[page], vertical_alignment="bottom")
+        with columns[2 if page == MAP else 1]:
             day = select_day()
         title = "Bilan national" if page == NATIONAL else "Électricité par région"
         if page == MAP:
-            with filters[0]:
-                indicator = st.selectbox(
-                    "Indicateur", list(INDICATORS), format_func=INDICATORS.get, key="indicator"
+            with columns[1]:
+                mode = st.radio(
+                    "Vue de la carte",
+                    ["Électricité", "Météo"],
+                    index=int(st.session_state.get("weather_first", False)),
+                    key="map_mode",
+                    width="stretch",
+                    horizontal=True,
+                    label_visibility="collapsed",
                 )
+                weather_mode = mode == "Météo"
+                st.session_state.weather_first = weather_mode
+            with columns[-1]:
+                if weather_mode:
+                    title = "Météo par région"
+                    choose_weather_field()
+                else:
+                    indicator = st.selectbox(
+                        "Indicateur", list(INDICATORS), format_func=INDICATORS.get, key="indicator"
+                    )
         elif page == REGION:
-            with filters[0]:
+            with columns[-1]:
                 code = st.selectbox(
                     "Région",
                     list(regions),
@@ -115,10 +155,13 @@ def daily_page(page, regions, q):
                 )
                 st.session_state.region = code
                 title = regions[code]
-        with title_col:
+        with columns[0]:
             area = "France continentale · 12 régions" if page == NATIONAL else "Heure de Paris"
             heading(title, f"{date_label(day)} · {area}")
 
+    if weather_mode:
+        show_weather(day)
+        return
     through = cutoff(day, q)
     data = series(day, code, through)
     if data.empty or not data["present"].any():
@@ -126,6 +169,8 @@ def daily_page(page, regions, q):
             f"Aucun relevé exploitable pour le {day:%d/%m/%Y}. "
             f"Dernière demi-heure disponible le {q.dernier:%d/%m/%Y à %H:%M}."
         )
+        if page == REGION:
+            show_weather(day, code, data)
         return
     if day == q.dernier.date() and day < st.session_state.today:
         st.info(
@@ -149,7 +194,13 @@ def daily_page(page, regions, q):
         power, energy = national_day(data)
         national_view(power, energy, partial=through is not None)
     else:
+        # Conserver le contexte quand on ouvre la fiche depuis la carte météo.
+        weather_first = st.session_state.get("weather_first", False)
+        if weather_first:
+            show_weather(day, code, data)
         region_view(data, summary(day, through=through).loc[code], partial=through is not None)
+        if not weather_first:
+            show_weather(day, code, data)
 
 
 def compare_page(regions, q):
@@ -298,7 +349,11 @@ def footer(q):
 @st.fragment(run_every="60s")
 def freshness(latest, version, today):
     # Actualiser la barre seule si le contrôle de RTE n'a pas modifié les données.
-    if DB.stat().st_mtime_ns != version or paris_today() != today:
+    if (
+        DB.stat().st_mtime_ns != version
+        or paris_today() != today
+        or time.time() >= st.session_state.get("weather_next", float("inf"))
+    ):
         st.rerun()
     status = get_status()
     success = status.get("succes")
@@ -313,11 +368,11 @@ def freshness(latest, version, today):
         scheduled = datetime.fromisoformat(following).astimezone(PARIS)
         if scheduled.timestamp() > datetime.now(PARIS).timestamp():
             label = scheduled.strftime("%H:%M" if scheduled.date() == today else "%d/%m à %H:%M")
-    end = latest + pd.Timedelta(minutes=30)
+    end = latest + timedelta(minutes=30)
     delayed = status.get("erreurs") or label == "En attente" or not success
     st.html(f"""
         <div class="freshness {"delayed" if delayed else ""}" aria-label="Suivi des données en heure de Paris">
-          <span><i></i>Dernière demi-heure <b>{latest:%d/%m} · {latest:%H:%M} – {end:%H:%M}</b></span>
+          <span><i></i>RTE · Dernière demi-heure <b>{latest:%d/%m} · {latest:%H:%M} – {end:%H:%M}</b></span>
           <span>Dernière synchronisation réussie <b>{last_sync}</b></span>
           <span>Prochaine vérification <b>{label}</b></span>
         </div>""")
@@ -350,6 +405,8 @@ def main():
         st.session_state.day = latest
     st.session_state.previous_latest = latest
     st.session_state.setdefault("region", "11")
+    st.session_state.setdefault("weather_field", "temperature_2m")
+    st.session_state.pop("weather_next", None)
     if "open_region" in st.session_state:
         selected = st.session_state.pop("open_region")
         if selected in regions:

@@ -82,7 +82,8 @@ def check_regions(page: Page):
     expect(page.locator("#hour")).to_have_attribute("max", "47")
     page.locator("#france path[data-code='11']").click()
     expect(page.locator("h1")).to_have_text("Île-de-France")
-    expect(page.locator(".js-plotly-plot")).to_have_count(2)
+    expect(page.locator(".st-key-chart_demand .js-plotly-plot")).to_be_visible()
+    expect(page.locator(".st-key-chart_sources .js-plotly-plot")).to_be_visible()
     expect(page.locator(".metric").nth(1)).to_contain_text("13:00")
     page.get_by_text("Comparateur", exact=True).click()
     table = page.locator(".comparison")
@@ -153,6 +154,50 @@ def check_national(page: Page):
     expect(page.locator(".mix")).to_contain_text("—")
 
 
+def check_weather(page: Page):
+    page.get_by_text("Carte de France", exact=True).click()
+    page.get_by_text("Météo", exact=True).click()
+    expect(page.locator("#scope")).to_have_text("Moyenne des 12 villes")
+    expect(page.locator("#hour")).to_have_attribute("max", "24")
+    page.locator("#hour").press("Home")
+    page.locator("#hour").press("ArrowRight")
+    for offset in ("+02", "+01"):
+        page.locator("#hour").press("ArrowRight")
+        expect(page.locator("#time")).to_have_text(f"02:00 UTC{offset}")
+    page.locator("#date").fill("18/06/2025")
+    page.locator("#date").press("Enter")
+    expect(page.locator("#hour")).to_have_attribute("max", "23")
+    expect(page.locator(".weather-meta")).to_contain_text("ERA5")
+    expect(page.locator("#list .row")).to_have_count(12)
+    paris = page.locator('#france path[data-code="11"]')
+    expect(paris).to_have_attribute("aria-label", "Paris (Île-de-France) · 27,9 °C")
+    page.locator(".st-key-map_metric input").fill("Rayonnement")
+    page.get_by_role("option", name="Rayonnement solaire", exact=True).click()
+    expect(page.locator("#max")).to_contain_text("W/m²")
+    expect(paris).to_have_attribute("aria-label", "Paris (Île-de-France) · 869 W/m²")
+    paris.click()
+    panel = page.locator(".st-key-weather_panel")
+    expect(panel).to_contain_text("Météo à Paris")
+    expect(panel).to_contain_text("Solaire · MW")
+    expect(panel.locator(".js-plotly-plot")).to_be_visible()
+    for metric, pair in [
+        ("Vent", "Éolien"),
+        ("Température", "Consommation"),
+        ("Précipitations", "Consommation"),
+    ]:
+        panel.locator("label").filter(has_text=metric).click()
+        expect(panel).to_contain_text(f"{pair} · MW")
+    expect(panel).to_contain_text("Précipitations à Paris · mm")
+    expect(panel).to_contain_text("0,00 mm")
+    page.locator("#date").fill("26/10/2025")
+    page.locator("#date").press("Enter")
+    expect(panel).to_contain_text("2,10 mm")
+    expect(panel.locator("label:has(input:checked)")).to_contain_text("Précipitations")
+    expect(panel.locator(".barlayer")).to_be_visible()
+    page.get_by_text("Carte de France", exact=True).click()
+    expect(page.locator("#title")).to_have_text("Précipitations")
+
+
 if __name__ == "__main__":
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=os.getenv("PLAYWRIGHT_CHANNEL"))
@@ -166,6 +211,9 @@ if __name__ == "__main__":
         check_regions(page)
         check_years(page)
         check_national(page)
+        if os.getenv("ENERGYMAP_TEST_WEATHER"):
+            check_weather(page)
+            print("Carte météo et rapprochement horaire avec les trois séries RTE vérifiés.")
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors
         browser.close()

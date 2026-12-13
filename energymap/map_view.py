@@ -9,6 +9,7 @@ import streamlit as st
 
 from energymap.config import SOURCES
 from energymap.queries import query
+from energymap.weather import CITIES, METRICS
 
 ASSETS = Path(__file__).parent / "assets"
 INDICATORS = {
@@ -89,6 +90,8 @@ def frames(data: pd.DataFrame, indicator: str) -> list[dict]:
                 total = float(100 * group["solaire"].sum() / consumption)
         elif None not in values.values():
             total = sum(values.values())
+            if indicator in METRICS:
+                total = total / len(CITIES) if len(values) == len(CITIES) else None
         result.append(dict(hour=group["horaire"].iloc[0], values=values, total=total))
     return result
 
@@ -97,13 +100,16 @@ def _open_region():
     st.session_state.open_region = st.session_state["map"]["region"]
 
 
-def display_map(data: pd.DataFrame, indicator: str, version: int, latest: bool = False):
+def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False, initial=None):
+    metric = METRICS.get(indicator)
     payload = {
         "regions": shapes(version),
         "frames": frames(data, indicator),
         "day": data["jour"].iloc[0].strftime("%d/%m/%Y"),
-        "title": INDICATORS[indicator],
-        "unit": "%" if indicator == "ratio_solaire" else "MW",
+        "title": metric.name if metric else INDICATORS[indicator],
+        "unit": metric.unit if metric else "%" if indicator == "ratio_solaire" else "MW",
+        "cities": {code: city[0] for code, city in CITIES.items()} if metric else None,
+        "initial": initial,
         "latest": latest,
     }
     map_component(data=payload, key="map", on_region_change=_open_region)
