@@ -1,13 +1,10 @@
 """Carte horaire et comparaison des courbes météo et électriques par région."""
 
-from datetime import datetime
-
 import plotly.graph_objects as go
 import streamlit as st
 
 from energymap.config import DB
 from energymap.map_view import INDICATORS, display_map
-from energymap.sync import PARIS
 from energymap.views import _time_axis, number, plot
 from energymap.weather import CITIES, METRICS, hourly_power
 
@@ -39,7 +36,7 @@ def source(weather):
     if weather.archive:
         mode = "Réanalyse ERA5"
     elif weather.hourly.jour.iloc[0] == st.session_state.today:
-        mode = "Modèles horaires · prévisions incluses"
+        mode = "Météo modélisée · heures écoulées"
     else:
         mode = "Modèles horaires"
     return f'{mode} · <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo ↗</a>'
@@ -53,11 +50,7 @@ def weather_map(weather, field, day):
     if hourly[field].isna().all():
         st.info("Cet indicateur météo est indisponible pour la journée sélectionnée.")
         return
-    initial = None
-    if day == st.session_state.today:
-        now = datetime.now(PARIS)
-        initial = max(0, int((hourly.instant.drop_duplicates() <= now).sum()) - 1)
-    display_map(hourly, field, DB.stat().st_mtime_ns, initial=initial)
+    display_map(hourly, field, DB.stat().st_mtime_ns, latest=day == st.session_state.today)
 
 
 def summary_label(field, values):

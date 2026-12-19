@@ -102,6 +102,8 @@ def plot(fig, height=315, tickformat=",.0f", rangemode="tozero"):
 
 def _time_axis(fig, data):
     ticks = [h for h in data["horaire"] if h.endswith(":00") and int(h[:2]) % 4 == 0]
+    if not ticks:
+        ticks = data.horaire.iloc[:: max(1, len(data) // 5)].tolist()
     fig.update_xaxes(
         type="category", tickmode="array", tickvals=ticks, ticktext=ticks, fixedrange=True
     )
@@ -155,27 +157,32 @@ def mix_chart(totals):
         </tr></thead><tbody>{"".join(rows)}</tbody></table>""")
 
 
-def national_view(data, totals, partial=False):
+def daily_means(data):
+    """Conserver les lacunes par indicateur, même quand la moyenne est journalière."""
+    columns = [key for key in (*MEASURES, "production") if key in data]
+    groups = data.groupby(data.instant.dt.strftime("%d/%m"))[columns]
+    means = groups.mean().where(groups.count().eq(groups.size(), axis=0))
+    return means.rename_axis("horaire").reset_index()
+
+
+def national_view(data, totals, partial=False, monthly=False):
     demand = data["consommation"]
     peak = data.loc[demand.idxmax()] if demand.notna().all() else None
-    with st.container(key="national_metrics"):
-        consumption, supply, maximum, solar = st.columns(4)
-        with consumption:
-            card("Consommation", number(totals.consommation / 1000, 2), "GWh")
-        with supply:
-            card("Production totale", number(totals.production / 1000, 2), "GWh")
-        with maximum:
-            card(
-                "Pointe observée" if partial else "Pointe de consommation",
-                number(peak.consommation, 1) if peak is not None else "—",
-                "MW",
-                f"à {peak.horaire}" if peak is not None else "",
-            )
-        with solar:
-            card("Solaire / consommation", number(totals.ratio_solaire, 2), "%")
+    if monthly:
+        data = daily_means(data)
+    if pd.isna(totals.production) or pd.isna(totals.consommation):
+        st.caption("Bilan national par série. Un tiret indique un total incomplet.")
+        with st.container(key="national_metrics"):
+            consumption, supply = st.columns(2)
+            with consumption:
+                card("Consommation", number(totals.consommation / 1000, 2), "GWh")
+            with supply:
+                card("Production totale", number(totals.production / 1000, 2), "GWh")
     left, right = st.columns([1.55, 1])
     with left, st.container(border=True, key="national_power"):
-        st.subheader("Puissance par demi-heure · MW")
+        st.subheader(
+            "Puissance moyenne par jour · MW" if monthly else "Puissance par demi-heure · MW"
+        )
         fig = go.Figure()
         for field, name, color in zip(
             ("consommation", "production"),
@@ -193,7 +200,7 @@ def national_view(data, totals, partial=False):
                 hovertemplate="%{y:,.1f} MW<extra></extra>",
                 connectgaps=False,
             )
-        if peak is not None:
+        if peak is not None and not monthly:
             fig.add_scatter(
                 x=[peak.horaire],
                 y=[peak.consommation],
@@ -204,17 +211,25 @@ def national_view(data, totals, partial=False):
             )
         _time_axis(fig, data)
         plot(fig, height=385, rangemode="normal")
-        if peak is not None:
-            st.caption("Le point marque le maximum de consommation des 12 régions au même instant.")
+        maximum = f"{number(peak.consommation, 1)} MW · {peak.horaire}" if peak is not None else "—"
+        solar = number(totals.ratio_solaire, 2)
+        st.caption(
+            f"{'Pointe observée' if partial else 'Pointe de consommation'} · {maximum}  "
+            f" |  Solaire / consommation · {solar}{' %' if solar != '—' else ''}"
+        )
     with right, st.container(border=True, key="national_mix"):
         st.subheader("Mix de production")
         mix_chart(totals)
 
 
-def region_view(data, totals, partial=False):
+def region_view(data, totals, partial=False, monthly=False):
     complete = data["consommation"].notna().all()
     peak = data.loc[data["consommation"].idxmax()] if complete else None
     production = totals[[m + "_mwh" for m in SOURCES]].sum(skipna=False)
+    if monthly:
+        data = daily_means(data)
+    if totals.complets < totals.attendus:
+        st.caption("Un tiret indique une série incomplète sur la période ou un ratio indisponible.")
     cells = st.columns(4)
     with cells[0]:
         card("Consommation", number(totals.consommation_mwh, 1), "MWh")
@@ -223,7 +238,7 @@ def region_view(data, totals, partial=False):
             "Pointe observée" if partial else "Pointe de consommation",
             number(peak.consommation, int(peak.consommation % 1 != 0)) if complete else "—",
             "MW",
-            f"à {peak.horaire}" if complete else "",
+            peak.horaire if complete else "",
         )
     with cells[2]:
         card("Production totale", number(production, 1), "MWh")
@@ -232,12 +247,12 @@ def region_view(data, totals, partial=False):
 
     left, right = st.columns(2)
     with left, st.container(border=True, key="chart_demand"):
-        st.subheader("Consommation · MW")
+        st.subheader("Consommation moyenne par jour · MW" if monthly else "Consommation · MW")
         fig = go.Figure(
             go.Scatter(
                 x=data["horaire"],
                 y=data["consommation"],
-                mode="lines",
+                mode="lines" if len(data) > 1 else "markers",
                 name="Consommation",
                 line=dict(width=3, color="#0b837c"),
                 fill="tozeroy",
@@ -246,7 +261,7 @@ def region_view(data, totals, partial=False):
                 showlegend=False,
             )
         )
-        if complete:
+        if complete and not monthly:
             fig.add_scatter(
                 x=[peak.horaire],
                 y=[peak.consommation],
@@ -257,12 +272,18 @@ def region_view(data, totals, partial=False):
             )
         _time_axis(fig, data)
         plot(fig)
-        if complete:
+        if monthly:
+            st.caption(
+                "Moyennes journalières sur les créneaux écoulés. La pointe est mesurée par demi-heure."
+            )
+        elif complete:
             st.caption("Le point indique la première demi-heure où la consommation est maximale.")
         else:
             st.caption("Pointe indisponible car la courbe de consommation est incomplète.")
     with right, st.container(border=True, key="chart_sources"):
-        st.subheader("Production par filière · MW")
+        st.subheader(
+            "Production moyenne par jour · MW" if monthly else "Production par filière · MW"
+        )
         fig = go.Figure()
         for key, name in SOURCES.items():
             fig.add_bar(

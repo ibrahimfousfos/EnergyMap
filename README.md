@@ -2,7 +2,13 @@
 
 **M2 MoSEF · Ingénierie du code**
 
-EnergyMap montre la production et la consommation électriques de 12 régions de France continentale et permet de les rapprocher de la météo de leurs chefs-lieux. À l’ouverture, la carte se place sur la dernière demi-heure disponible. Le calendrier permet de remonter au début de l’historique régional de RTE, le 1er janvier 2013, ou de revenir à « Aujourd’hui ».
+**Où, quand et dans quelle mesure la production électrique locale ne couvre-t-elle pas la consommation ?**
+
+EnergyMap aide un chargé d’études d’une collectivité ou d’un bureau d’études à repérer les régions et les créneaux à examiner en priorité. Il peut comparer les volumes d’énergie en déficit, distinguer un épisode isolé d’un écart récurrent et vérifier si un excédent journalier masque des heures de déficit. Le résultat sert à cibler une étude de flexibilité de la demande.
+
+Le tableau de bord s’ouvre sur le dernier jour mesuré dans les 12 régions de France continentale. Le calendrier permet de remonter au 1er janvier 2013 ou de revenir à « Aujourd’hui ». L’analyse repose sur les mesures électriques publiées par RTE, sans prévision ni simulation.
+
+![Tableau de bord des équilibres électriques des 12 régions le 18 juin 2025](docs/tableau.png)
 
 ## Lancer l’application sous Linux
 
@@ -18,7 +24,16 @@ Attendez le message de démarrage de Streamlit, puis ouvrez [EnergyMap sur local
 
 Utilisez `Ctrl+C` pour arrêter le serveur et `docker compose up` pour le relancer. Le volume nommé `donnees` conserve les CSV et la base DuckDB, y compris après `docker compose down`. Une installation qui contient déjà le jeu 2025 migre automatiquement au prochain `docker compose up --build`.
 
-![Carte de la consommation régionale le 18 juin 2025 avec le classement des douze régions](docs/carte.png)
+## Cas d’étude à reproduire en deux minutes
+
+1. Dans **Tableau de bord**, saisissez le **18/06/2025**. Les 12 régions produisent ensemble 1 403,89 GWh et consomment 1 109,33 GWh. Six présentent un solde négatif. Les Hauts-de-France affichent un solde positif et un déficit cumulé non nul.
+2. Sélectionnez **Hauts-de-France** dans « Région à examiner » puis **Ouvrir le diagnostic**. Avec 117 469,5 MWh produits pour 116 742,5 MWh consommés, la région affiche un excédent net de **727 MWh**. L’offre locale reste inférieure à la demande sur **22 demi-heures sur 48**, soit **11 h** cumulées.
+3. Vérifiez le détail sur les graphiques. Les déficits totalisent **3 248,5 MWh** et les excédents **3 975,5 MWh**. La plus longue séquence déficitaire dure **9 h 30**, de 07:00 à 16:30. L’écart maximal atteint **661 MW à 13:30**.
+4. Passez en **Mois**. En juin, à 13:00, la production est inférieure à la demande **23 jours sur 30**. Dans **Analyses → Heatmap → Solde électrique**, repérez les autres heures concernées.
+
+Ces observations justifient d’examiner les usages de milieu de journée. Les données agrégées ne permettent pas de chiffrer les consommations réellement déplaçables. Un déficit local ne signifie ni coupure ni congestion du réseau. Les échanges physiques entre régions ne sont pas déduits des soldes.
+
+![Diagnostic automatique, évolution du solde et histogramme des équilibres dans les Hauts-de-France](docs/diagnostic.png)
 
 ## Historique et journée en cours
 
@@ -37,11 +52,11 @@ Les créneaux futurs ou entièrement vides du flux provisoire sont ignorés. Si 
 
 ## Explorer les cinq vues
 
-- **Carte de France**. Choisissez une date et basculez entre « Électricité » et « Météo ». Le curseur avance par demi-heures pour l’électricité et par heures pour la météo. « Rejouer la journée » anime la carte avec une échelle de couleurs fixe pour tout le jour. Un clic sur la carte ou dans le classement ouvre la fiche correspondante.
-- **Bilan national**. La courbe présente la consommation et la production des 12 régions de France continentale en MW. La pointe correspond au maximum de leur consommation additionnée à chaque instant. Le bilan en GWh et le mix par filière portent sur la journée choisie ou sur les demi-heures déjà reçues pour aujourd’hui. La Corse et les territoires ultramarins sont hors du périmètre des exports régionaux utilisés.
-- **Fiche région**. La courbe de consommation indique la première demi-heure de pointe. Les barres empilées montrent les puissances par filière. Les cartes chiffrées donnent les énergies et le ratio du jour. Pour aujourd’hui, le calcul va de minuit à la dernière demi-heure disponible. Le graphique météo compare la ville et la région, heure par heure.
+- **Tableau de bord**. Sélectionnez une journée ou un mois. Les indicateurs nationaux, le classement régional et les points d’attention guident le choix d’une fiche. Le bilan national conserve les courbes de puissance, la pointe simultanée et le mix par filière. Le périmètre est celui des 12 régions des exports RTE, hors Corse et outre-mer.
+- **Carte de France**. Choisissez une date et basculez entre « Électricité » et « Météo ». Le curseur avance par demi-heures pour l’électricité et par heures pour la météo. « Rejouer la journée » garde une échelle de couleurs fixe. « Déficit local » colore les manques de production en MW. Le total additionne les déficits des régions avant toute compensation géographique. Un clic sur la carte ou le classement ouvre la fiche.
+- **Fiche région**. Le diagnostic, la chronologie des écarts et l’histogramme précèdent la courbe de consommation et les barres empilées par filière. En mode mensuel, les courbes de puissance présentent les moyennes par jour et la pointe reste calculée par demi-heure. En mode journalier, le graphique météo compare la ville et la région, heure par heure.
 - **Comparateur**. « Régions » compare deux régions sur la même journée ou le même mois, jusqu’au même instant pour la période en cours. « Années » permet de choisir la France continentale ou une région, un indicateur et au moins deux années.
-- **Analyses**. « Heatmap » présente les heures de forte demande, « Corrélations » relie météo et électricité, et « Autonomie » classe les 12 régions selon leur taux de couverture. Les trois vues partagent la sélection du mois.
+- **Analyses**. « Heatmap » présente la consommation ou le solde horaire, « Corrélations » relie météo et électricité, et « Autonomie » classe les 12 régions selon leur taux de couverture. Les trois vues partagent la sélection du mois.
 
 En mode **Années**, le profil mensuel superpose les courbes de janvier à décembre. Le tableau calcule le bilan sur les seuls mois terminés dont l’indicateur est complet pour toutes les années sélectionnées. La liste de ces mois figure sous le graphique. Vous pouvez aussi sélectionner un mois précis. Les écarts sont calculés par rapport à la première année chronologique, en MWh et en pourcentage pour les énergies, en points de pourcentage pour le ratio solaire. Les graphiques expriment les énergies en GWh (1 GWh = 1 000 MWh).
 
@@ -50,6 +65,31 @@ Un **cercle creux** signale un mois terminé auquel il manque une ou deux demi-h
 Par exemple, dans « Années », choisissez l’Île-de-France, la consommation, juin et les années 2024 et 2025. Les relevés donnent 4 360 964,5 MWh puis 4 596 869 MWh, soit une hausse de 235 904,5 MWh.
 
 Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. Les dates, les graphiques et la géométrie des régions fonctionnent sans service de tuiles externe.
+
+![Déficits de production locale à 14 h le 18 juin 2025](docs/carte.png)
+
+## Comment lire les équilibres
+
+Pour chaque demi-heure, le [module de calcul](energymap/balance.py) soustrait la consommation à la production des six filières. Ce solde signé `S` est une puissance moyenne en MW.
+
+| Indicateur | Définition |
+| --- | --- |
+| Solde net | `0,5 × somme(S)` en MWh. Une région est déficitaire sur la période si ce total est strictement négatif. |
+| Déficit cumulé | `0,5 × somme(max(−S, 0))` en MWh. Aucun excédent ne vient effacer une demi-heure déficitaire. |
+| Excédent cumulé | `0,5 × somme(max(S, 0))` en MWh. Excédent cumulé moins déficit cumulé donne le solde net. |
+| Temps en déficit | Nombre de demi-heures où `S < 0` multiplié par 0,5 h. Ces créneaux peuvent être discontinus. |
+| Déficit maximal | Plus grand écart de puissance en défaveur de la production, en MW. La première occurrence est retenue. |
+| Part renouvelable | Convention du tableau de bord, en pourcentage de la production totale. Le numérateur additionne hydraulique, éolien et solaire. Les bioénergies restent dans le dénominateur, sans hypothèse sur leur fraction renouvelable. |
+
+Le **tableau de bord** utilise les demi-heures complètes dans les 12 régions pour chaque indicateur d’équilibre. Il indique le plus grand déficit cumulé et repère, parmi les régions de solde positif ou nul, celle qui a passé le plus de temps en déficit. En cas d’égalité, le plus grand déficit cumulé départage ces régions. Si aucune ne remplit ces conditions, le tableau indique combien de régions restent en déficit sur tous les créneaux observés.
+
+Les écarts avec la veille ou le mois précédent utilisent les seuls horaires disponibles des deux côtés, à numéro de jour identique pour les mois. Ils excluent les heures ambiguës du changement d’heure et les dates sans équivalent. Les cartes affichent le nombre de créneaux appariés, les variations relatives des énergies, les écarts en points de pourcentage des taux et la variation du nombre de régions déficitaires. Les valeurs principales portent sur toute la période observée. La base de comparaison peut donc être plus courte.
+
+Le **diagnostic automatique** examine les demi-heures complètes de la seule région sélectionnée. Une donnée absente interrompt un épisode. La durée continue est calculée en temps réel écoulé, même lors d’un changement d’heure. Le diagnostic mensuel retient l’horaire où le déficit apparaît le plus de jours distincts, à partir de deux jours. À égalité, il retient le plus fort déficit cumulé, puis l’horaire le plus tôt. Une demi-heure répétée en octobre compte deux fois pour l’énergie et au plus une fois par jour pour la fréquence.
+
+L’**histogramme des équilibres** compte les demi-heures par classe de puissance, en MW. Les bornes des classes sont alignées sur zéro. Le rouge indique les soldes négatifs et le vert les soldes positifs. Les équilibres exacts sont comptés séparément. La chronologie voisine montre les soldes par demi-heure ou, pour le mois, les déficits sous zéro et les excédents au-dessus, cumulés séparément par jour en MWh.
+
+Une période partielle est signalée. Si les six filières et la consommation ne sont jamais renseignées ensemble, le diagnostic est indisponible. Les graphiques par série conservent les mesures exploitables et affichent un tiret pour tout cumul incomplet.
 
 ## Météo et électricité
 
@@ -66,7 +106,7 @@ Pour essayer, passez sur **Carte de France → Météo**, choisissez le **18 jui
 
 Chaque zone colorée représente la météo modélisée aux coordonnées de son **chef-lieu**. Le classement indique les villes. La moyenne des 12 villes donne le même poids à chacune et exige 12 valeurs. Ces points locaux ne mesurent ni la météo moyenne de toute une région ni le vent à hauteur des turbines. Les courbes permettent de comparer des variations sans établir de causalité.
 
-Les données proviennent d’[Open-Meteo](https://open-meteo.com/), sous [licence CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr). EnergyMap utilise la [réanalyse ERA5](https://open-meteo.com/en/docs/historical-weather-api) à partir de sept jours de recul et les [modèles de prévision](https://open-meteo.com/en/docs) pour les jours plus récents. La météo d’aujourd’hui inclut les prévisions jusqu’à la fin de la journée. L’électricité s’arrête aux dernières mesures RTE. L’[API gratuite](https://open-meteo.com/en/terms) convient à cet usage universitaire non commercial, sans clé.
+Les données proviennent d’[Open-Meteo](https://open-meteo.com/), sous [licence CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.fr). EnergyMap utilise la [réanalyse ERA5](https://open-meteo.com/en/docs/historical-weather-api) à partir de sept jours de recul et les [modèles horaires](https://open-meteo.com/en/docs) pour les jours plus récents. La carte et la fiche s’arrêtent aux heures météo entièrement écoulées. L’électricité s’arrête aux dernières mesures RTE. L’[API gratuite](https://open-meteo.com/en/terms) convient à cet usage universitaire non commercial, sans clé.
 
 Le [module météo](energymap/weather.py) demande les 12 villes ensemble, à l’ouverture d’une vue qui en a besoin. Il conserve les réponses validées par date ou plage de dates dans `data/weather/`, dans le même volume que les données RTE. Pour les corrélations, le mois est téléchargé en une ou deux requêtes selon les modèles nécessaires. Les archives sont réutilisées. Avec la vue ouverte, les données récentes sont revérifiées après 30 minutes. En cas d’échec, un message signale la réutilisation du cache ou l’absence de météo. Les calculs électriques restent indépendants.
 
@@ -74,7 +114,7 @@ Les horodatages UTC sont convertis en heure de Paris, y compris les journées de
 
 ## Analyses
 
-### Heatmap de consommation
+### Heatmap de consommation ou de solde
 
 Dans **Analyses → Heatmap**, choisissez une région ou la France continentale, puis un mois. Les lignes représentent les jours et les colonnes les heures de Paris. Survolez une case pour lire la puissance moyenne en MW. La légende s’adapte aux extrêmes du territoire et du mois sélectionnés. En Île-de-France, en juin 2025, la pointe horaire atteint 8 492,5 MW le 30 à 13 h.
 
@@ -82,9 +122,13 @@ Dans **Analyses → Heatmap**, choisissez une région ou la France continentale,
 
 Une heure exige les deux demi-heures de consommation, dans les 12 régions pour la France continentale. Les cellules blanches signalent les heures indisponibles ou à venir. Le passage à l’heure d’été laisse la case de 2 h vide. En automne, cette case est divisée en deux, dans l’ordre UTC+02 puis UTC+01. Une mesure absente reste vide. La pointe horaire peut différer de la pointe par demi-heure de la fiche.
 
+Pour **Solde électrique**, les six filières doivent aussi être disponibles. L’échelle symétrique est centrée sur zéro. Une cellule rouge correspond à un solde horaire négatif, une verte à un solde positif. Les demi-heures peuvent se compenser dans cette moyenne. Pour mesurer le déficit cumulé, consultez la fiche régionale.
+
+![Solde électrique horaire des Hauts-de-France en juin 2025](docs/solde.png)
+
 ### Corrélations météo
 
-Sélectionnez une carte de coefficient pour afficher les points et la droite de tendance. Chaque point représente une heure complète commune à la série électrique de la région et à la météo de son chef-lieu. Le calcul s’arrête aux heures RTE publiées, même si les prévisions vont plus loin. La jointure utilise les instants absolus. Les valeurs manquantes sont retirées uniquement pour la paire étudiée.
+Sélectionnez une carte de coefficient pour afficher les points et la droite de tendance. Chaque point représente une heure complète commune à la série électrique de la région et à la météo de son chef-lieu. Le calcul s’arrête aux heures RTE publiées. La jointure utilise les instants absolus. Les valeurs manquantes sont retirées uniquement pour la paire étudiée.
 
 ![Rayonnement à Paris et puissance solaire en Île-de-France en juin 2025](docs/correlations.png)
 
@@ -146,7 +190,7 @@ curl -fsS http://localhost:8501/_stcore/health
 docker compose run --build --rm tests
 ```
 
-Le contrôle HTTP renvoie `ok`. Les tests lisent le volume en lecture seule. Ils vérifient les conversions, les doublons, les heures d’été et d’hiver, le passage de deux quarts d’heure à une demi-heure, la priorité des archives et les bilans. Ils recalculent notamment les énergies nationales à partir des 576 lignes du 18 juin 2025 et vérifient la sélection des mois communs. Les tests sur données réelles nécessitent un premier chargement.
+Le contrôle HTTP renvoie `ok`. Les tests lisent le volume en lecture seule. Ils vérifient les conversions, les doublons, les heures d’été et d’hiver, le passage de deux quarts d’heure à une demi-heure, la priorité des archives et les bilans. Ils recalculent notamment les énergies nationales et les déficits du cas d’étude à partir des 576 lignes du 18 juin 2025. Les [tests du diagnostic](tests/test_balance.py) vérifient aussi les épisodes interrompus, les périodes appariées, les ratios indisponibles et les effectifs de l’histogramme. Les tests sur données réelles nécessitent un premier chargement.
 
 ## Développement sans Docker
 

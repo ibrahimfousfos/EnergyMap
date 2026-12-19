@@ -4,8 +4,8 @@ import json
 import logging
 import math
 import time
-from dataclasses import dataclass
-from datetime import date, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -56,6 +56,11 @@ class WeatherPeriod:
     archive: bool
     fetched: float
     stale: bool = False
+
+    def elapsed(self, now: datetime) -> "WeatherPeriod":
+        """Les cumuls de pluie et de rayonnement ne sont acquis qu'en fin d'heure."""
+        past = self.hourly.instant + timedelta(hours=1) <= now
+        return replace(self, hourly=self.hourly.loc[past])
 
 
 def download(day: date, archive: bool, end: date) -> list:

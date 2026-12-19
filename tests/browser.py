@@ -11,6 +11,8 @@ def check_map(page: Page):
     page.locator("footer").wait_for()
     expect(page.locator(".freshness b")).to_have_count(3)
     expect(page.locator(".freshness")).to_contain_text("Prochaine vérification")
+    expect(page.locator("h1")).to_have_text("Tableau de bord")
+    page.get_by_text("Carte de France", exact=True).click()
     expect(page.locator("#france path")).to_have_count(12)
     expect(page.locator("#list .row")).to_have_count(12)
     slider = page.locator("#hour")
@@ -139,17 +141,21 @@ def check_years(page: Page):
 
 
 def check_national(page: Page):
-    page.get_by_text("Bilan national", exact=True).click()
-    expect(page.locator("h1")).to_have_text("Bilan national")
+    page.locator(".st-key-nav").get_by_text("Tableau de bord", exact=True).click()
+    expect(page.locator("h1")).to_have_text("Tableau de bord")
     expect(page.locator("#date")).to_have_value("18/06/2025")
     expect(page.locator(".mix tbody tr")).to_have_count(6)
     expect(page.locator(".js-plotly-plot")).to_have_count(2)
-    expect(page.locator(".metric").nth(0)).to_contain_text("1 109,33")
-    expect(page.locator(".metric").nth(1)).to_contain_text("1 403,89")
-    expect(page.locator(".metric").nth(2)).to_contain_text("13:00")
-    expect(page.locator(".metric").nth(3)).to_contain_text("15,60")
+    for label in ["126,6 %", "1 109,33", "1 403,89", "27,4 %", "6 sur 12", "+1,91 %"]:
+        expect(page.locator(".dashboard-cards")).to_contain_text(label)
+    expect(page.locator(".balances tbody tr")).to_have_count(12)
+    expect(page.locator(".highlights")).to_contain_text("Hauts-de-France")
+    expect(page.locator(".st-key-national_power")).to_contain_text("13:00")
+    expect(page.locator(".st-key-national_power")).to_contain_text("15,60")
     page.locator("#date").fill("26/10/2025")
     page.locator("#date").press("Enter")
+    expect(page.get_by_text("Bilan partiel sur 48 des 50", exact=False)).to_be_visible()
+    expect(page.locator(".dashboard-key")).to_contain_text("46 demi-heures")
     expect(page.locator(".metric").first).to_contain_text("—")
     expect(page.locator(".mix")).to_contain_text("—")
 
@@ -232,6 +238,51 @@ def check_analyses(page: Page):
     expect(page.locator("#scope")).to_have_text("Couverture des 12 régions")
     expect(page.locator("#max")).to_contain_text("%")
     expect(page.locator("#total")).not_to_have_text("—")
+    page.locator(".st-key-indicator input").fill("Déficit")
+    page.get_by_role("option", name="Déficit local", exact=True).click()
+    expect(page.locator("#scope")).to_have_text("Somme des déficits locaux")
+    expect(page.locator("#time")).to_have_text("14:00")
+    expect(page.locator("#france path[data-code='32']")).to_have_attribute(
+        "aria-label", "Hauts-de-France · 631 MW"
+    )
+
+
+def check_diagnostic(page: Page):
+    page.locator(".st-key-nav").get_by_text("Tableau de bord", exact=True).click()
+    row = page.locator(".balances tbody tr").filter(has_text="Hauts-de-France")
+    expect(row).to_contain_text("+0,73")
+    expect(row).to_contain_text("3,25")
+    expect(row).to_contain_text("11 h")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.get_by_role("button", name="Ouvrir le diagnostic").click()
+    expect(page.locator("h1")).to_have_text("Hauts-de-France")
+    panel = page.locator(".diagnosis")
+    expect(panel).to_be_in_viewport()
+    for label in [
+        "727,00 MWh",
+        "22 demi-heures sur 48",
+        "661,0 MW",
+        "07:00 – 16:30",
+        "3 248,50",
+        "3 975,50",
+    ]:
+        expect(panel).to_contain_text(label)
+    expect(page.locator(".st-key-timeline .barlayer .point")).to_have_count(48)
+    expect(page.locator(".st-key-histogram .barlayer .point")).to_have_count(8)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.locator(".st-key-period [data-baseweb='select']").click()
+    page.get_by_role("option", name="Mois", exact=True).click()
+    expect(panel).to_contain_text("23 jours sur 30")
+    expect(page.locator(".st-key-timeline .barlayer .point")).to_have_count(60)
+    page.locator(".st-key-nav").get_by_text("Tableau de bord", exact=True).click()
+    expect(page.locator(".dashboard-key")).to_contain_text("mois précédent")
+    expect(page.locator(".dashboard-cards")).to_contain_text("31 636,15")
+    page.get_by_text("Analyses", exact=True).click()
+    page.locator(".st-key-heat_metric [data-baseweb='select']").click()
+    page.get_by_role("option", name="Solde électrique", exact=True).click()
+    expect(page.locator("h1")).to_have_text("Solde horaire")
+    expect(page.locator(".heat-info")).to_contain_text("720 / 720")
+    expect(page.locator(".heat-info")).to_contain_text("Solde horaire minimal")
 
 
 if __name__ == "__main__":
@@ -251,9 +302,10 @@ if __name__ == "__main__":
             check_weather(page)
             print("Carte météo et rapprochement horaire avec les trois séries RTE vérifiés.")
         check_analyses(page)
+        check_diagnostic(page)
         expect(page.locator('[data-testid="stException"]')).to_have_count(0)
         assert not errors, errors
         browser.close()
         print(
-            "Carte, animation, changements d'heure, bilan national, fiche et comparaisons vérifiés."
+            "Carte, changements d’heure, comparateur, analyses, tableau de bord, diagnostic et histogramme vérifiés."
         )

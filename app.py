@@ -10,6 +10,7 @@ import streamlit as st
 
 from energymap.analysis import autonomy, hourly_series
 from energymap.analysis_view import autonomy_view, correlation_view, heatmap_view
+from energymap.balance_view import dashboard, diagnostic_view
 from energymap.calendar_fr import select_day
 from energymap.config import DB, next_month, paris_today
 from energymap.map_view import INDICATORS, display_map
@@ -35,7 +36,7 @@ from energymap.views import (
 from energymap.weather import REFRESH, weather_day
 from energymap.weather_view import choose_weather_field, region_weather, weather_map
 
-MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Bilan national", "Fiche région", "Comparateur"
+MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Tableau de bord", "Fiche région", "Comparateur"
 ANALYSIS = "Analyses"
 DAYS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
 ASSETS = Path(__file__).parent / "energymap" / "assets"
@@ -52,7 +53,7 @@ def header(q):
         with navigation:
             page = st.radio(
                 "Navigation",
-                (MAP, NATIONAL, REGION, COMPARE, ANALYSIS),
+                (NATIONAL, MAP, REGION, COMPARE, ANALYSIS),
                 horizontal=True,
                 label_visibility="collapsed",
                 key="nav",
@@ -137,21 +138,43 @@ def show_weather(day, code=None, data=None):
         st.warning(f"Météo non actualisée. Dernier téléchargement le {fetched:%d/%m à %H:%M}.")
     elif not weather.archive:
         st.session_state.weather_next = weather.fetched + REFRESH
+    if day == st.session_state.today:
+        now = datetime.now(PARIS)
+        weather = weather.elapsed(now)
+        next_hour = (int(now.timestamp()) // 3600 + 1) * 3600
+        st.session_state.weather_next = min(
+            st.session_state.get("weather_next", next_hour), next_hour
+        )
+        if weather.hourly.empty:
+            st.info("La météo du jour sera visible après la première heure complète.")
+            return
     if code is None:
         weather_map(weather, st.session_state.weather_field, day)
     else:
         region_weather(weather, code, data)
 
 
-def daily_page(page, regions, q):
+def open_diagnostic(code, monthly):
+    st.session_state.nav = REGION
+    st.session_state.region = code
+    st.session_state.period = "Mois" if monthly else "Journée"
+    st.session_state.weather_first = False
+    st.session_state.scroll_to_top = True
+
+
+def territory_page(page, regions, q):
     code = None
     weather_mode = False
+    monthly = False
     with st.container(key="filters"):
-        widths = {NATIONAL: [3.65, 1], REGION: [2.3, 1, 1.35], MAP: [1.75, 1.2, 1, 1.3]}
+        widths = {NATIONAL: [3, 0.9, 1.2], REGION: [2.1, 1.4, 0.9, 1.15], MAP: [1.75, 1.2, 1, 1.3]}
         columns = st.columns(widths[page], vertical_alignment="bottom")
-        with columns[2 if page == MAP else 1]:
-            day = select_day()
-        title = "Bilan national" if page == NATIONAL else "Électricité par région"
+        if page != MAP:
+            with columns[-2]:
+                monthly = st.selectbox("Période", ["Journée", "Mois"], key="period") == "Mois"
+        with columns[2 if page == MAP else -1]:
+            day = select_month("analysis_month", _update_analysis_day) if monthly else select_day()
+        title = "Tableau de bord" if page == NATIONAL else "Électricité par région"
         if page == MAP:
             with columns[1]:
                 mode = st.radio(
@@ -174,7 +197,7 @@ def daily_page(page, regions, q):
                         "Indicateur", list(INDICATORS), format_func=INDICATORS.get, key="indicator"
                     )
         elif page == REGION:
-            with columns[-1]:
+            with columns[1]:
                 code = st.selectbox(
                     "Région",
                     list(regions),
@@ -185,28 +208,29 @@ def daily_page(page, regions, q):
                 title = regions[code]
         with columns[0]:
             area = "France continentale · 12 régions" if page == NATIONAL else "Heure de Paris"
-            heading(title, f"{date_label(day)} · {area}")
+            label = month_label(day) if monthly else date_label(day)
+            heading(title, f"{label} · {area}")
 
     if weather_mode:
         show_weather(day)
         return
-    through = cutoff(day, q)
-    data = series(day, code, through)
+    through = cutoff(day, q, monthly)
+    data = series(day, code, through, monthly=monthly)
     if data.empty or not data["present"].any():
         st.info(
             f"Aucun relevé exploitable pour le {day:%d/%m/%Y}. "
             f"Dernière demi-heure disponible le {q.dernier:%d/%m/%Y à %H:%M}."
         )
-        if page == REGION:
+        if page == REGION and not monthly:
             show_weather(day, code, data)
         return
-    if day == q.dernier.date() and day < st.session_state.today:
+    if not monthly and day == q.dernier.date() and day < st.session_state.today:
         st.info(
             f"En attente des relevés du {st.session_state.today:%d/%m/%Y}. "
             f"Derniers relevés disponibles le {day:%d/%m/%Y}."
         )
     source_note(data, through)
-    if not data["complet"].all():
+    if page == MAP and not data["complet"].all():
         st.warning(
             "Série incomplète. Les mesures manquantes et les totaux concernés sont indiqués par un tiret."
         )
@@ -215,24 +239,38 @@ def daily_page(page, regions, q):
             st.caption(
                 "Production des six filières divisée par la consommation de la demi-heure. À 100 %, elles sont égales."
             )
+        elif indicator == "deficit":
+            st.caption(
+                "Déficit local en MW · consommation au-delà de la production régionale, zéro si la demande est couverte. "
+                "Le total additionne ces déficits sans déduire les excédents des autres régions."
+            )
         # Au dernier jour disponible, ouvrir la carte sur la dernière observation de l'indicateur.
         latest = day == q.dernier.date()
         if latest:
-            valid = data.complet if indicator == "couverture" else data[indicator].notna()
+            valid = (
+                data.complet if indicator in ("couverture", "deficit") else data[indicator].notna()
+            )
             observed = data.loc[valid, "instant"]
             if not observed.empty:
                 data = data[data["instant"] <= observed.max()]
         display_map(data, indicator, DB.stat().st_mtime_ns, latest=latest)
     elif page == NATIONAL:
+        dashboard(data, regions, day, monthly, open_diagnostic)
         power, energy = national_day(data)
-        national_view(power, energy, partial=through is not None)
+        national_view(power, energy, partial=through is not None, monthly=monthly)
     else:
         # Conserver le contexte quand on ouvre la fiche depuis la carte météo.
-        weather_first = st.session_state.get("weather_first", False)
+        weather_first = not monthly and st.session_state.get("weather_first", False)
         if weather_first:
             show_weather(day, code, data)
-        region_view(data, summary(day, through=through).loc[code], partial=through is not None)
-        if not weather_first:
+        diagnostic_view(data, monthly)
+        region_view(
+            data,
+            summary(day, monthly, through).loc[code],
+            partial=through is not None,
+            monthly=monthly,
+        )
+        if not monthly and not weather_first:
             show_weather(day, code, data)
 
 
@@ -352,7 +390,18 @@ def analysis_page(regions, q):
                 key="analysis_mode",
                 width="stretch",
             )
-        left, right = st.columns(2)
+        controls = st.columns([1.3, 1, 1] if mode == "Heatmap" else 2)
+        left, right = controls[0], controls[-1]
+        if mode == "Heatmap":
+            with controls[1]:
+                balance = (
+                    st.selectbox(
+                        "Indicateur", ["Consommation", "Solde électrique"], key="heat_metric"
+                    )
+                    == "Solde électrique"
+                )
+                if balance:
+                    titles[mode] = "Solde horaire"
         with left:
             monthly = True
             if mode == "Autonomie":
@@ -382,7 +431,7 @@ def analysis_page(regions, q):
     if hours.empty:
         st.info("Aucune heure RTE complète n’est encore disponible pour ce mois.")
     elif mode == "Heatmap":
-        heatmap_view(hours, day, options[code])
+        heatmap_view(hours, day, options[code], balance)
     else:
         correlation_view(hours, day, code, regions[code])
 
@@ -414,6 +463,13 @@ def footer(q):
         st.write(
             "L’énergie est la puissance moyenne (MW) multipliée par 0,5 h. Le ratio solaire "
             "est le total solaire divisé par la consommation de la même période, en pourcentage."
+        )
+        st.write(
+            "Le diagnostic compare les six filières à la consommation par demi-heure. "
+            "Le tableau de bord retient les créneaux complets des 12 régions, la fiche ceux de la seule région. "
+            "La part renouvelable inclut ici l’hydraulique, le solaire et l’éolien. "
+            "Les bioénergies restent dans le total produit, hors de ce sous-ensemble. "
+            "Les variations excluent les heures ambiguës et les créneaux sans équivalent."
         )
 
 
@@ -483,14 +539,21 @@ def main():
         if selected in regions:
             st.session_state.nav = REGION
             st.session_state.region = selected
+            st.session_state.period = "Journée"
     page = header(q)
+    if st.session_state.pop("scroll_to_top", False):
+        # Le bouton d'accès est en bas du tableau de bord, notamment sur mobile.
+        st.html(
+            "<script>document.querySelector('.st-key-header')?.scrollIntoView({block:'start'});</script>",
+            unsafe_allow_javascript=True,
+        )
     freshness(q.dernier, version, st.session_state.today)
     if page == COMPARE:
         compare_page(regions, q)
     elif page == ANALYSIS:
         analysis_page(regions, q)
     else:
-        daily_page(page, regions, q)
+        territory_page(page, regions, q)
     footer(q)
 
 

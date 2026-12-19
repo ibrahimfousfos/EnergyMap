@@ -69,6 +69,17 @@ def test_hour_ending_values_and_map_mean():
     assert pictures[1]["total"] is None
 
 
+def test_only_elapsed_weather_hours_and_both_autumn_offsets():
+    day = date(2025, 10, 26)
+    batch = weather.WeatherPeriod(parse(day, example(day)), False, 0)
+    assert batch.elapsed(pd.Timestamp("2025-10-26T00:59:00+02:00")).hourly.empty
+    early = batch.elapsed(pd.Timestamp("2025-10-26T02:35:00+01:00"))
+    assert early.hourly.horaire.unique().tolist() == ["00:00", "01:00", "02:00 UTC+02"]
+    late = batch.elapsed(pd.Timestamp("2025-10-26T03:00:00+01:00"))
+    assert late.hourly.horaire.unique().tolist()[-1] == "02:00 UTC+01"
+    assert len(late.hourly) == 4 * len(CODES) and len(batch.hourly) == 25 * len(CODES)
+
+
 def test_hourly_power_requires_both_half_hours_even_in_autumn():
     data = pd.DataFrame(
         {

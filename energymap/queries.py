@@ -16,21 +16,28 @@ def query(sql: str, *args) -> pd.DataFrame:
         return con.execute(sql, args).df()
 
 
-def series(day: date, code: str | None = None, through: datetime | None = None) -> pd.DataFrame:
+def series(
+    day: date, code: str | None = None, through: datetime | None = None, *, monthly: bool = False
+) -> pd.DataFrame:
+    start = day.replace(day=1) if monthly else day
+    stop = next_month(day) if monthly else day + timedelta(days=1)
     frame = query(
         """SELECT * FROM demi_heures
-           WHERE jour = ? AND (? IS NULL OR code = ?)
+           WHERE jour >= ? AND jour < ? AND (? IS NULL OR code = ?)
            AND (? IS NULL OR instant <= ?) ORDER BY instant, code""",
-        day,
+        start,
+        stop,
         code,
         code,
         through,
         through,
     )
     # Un seul libellé par instant, même en présence des deux 02:00 d'automne.
-    hours = frame[["instant", "heure", "decalage"]].drop_duplicates("instant")
-    repeated = hours["heure"].duplicated(keep=False)
+    hours = frame[["instant", "jour", "heure", "decalage"]].drop_duplicates("instant")
+    repeated = hours.duplicated(["jour", "heure"], keep=False)
     labels = hours["heure"].where(~repeated, hours["heure"] + " UTC" + hours["decalage"])
+    if monthly:
+        labels = hours["instant"].dt.strftime("%d/%m · ") + labels
     frame["horaire"] = frame["instant"].map(dict(zip(hours["instant"], labels, strict=True)))
     return frame
 

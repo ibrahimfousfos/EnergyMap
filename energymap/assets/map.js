@@ -24,7 +24,7 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   $("#next").setAttribute("aria-label", cities ? "Heure suivante" : "Demi-heure suivante");
   const last = frames.length - 1;
   const span = Math.max(1, last);
-  let index = data.initial ?? (data.latest ? last : Math.max(0, frames.findIndex(f => f.hour === "14:00")));
+  let index = data.latest ? last : Math.max(0, frames.findIndex(f => f.hour === "14:00"));
   let timer = null;
   let paused = false;
   let hovered = null;
@@ -40,7 +40,8 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
     "W/m²": ["#fff4d8", "#fbd576", "#f4a037", "#dc6227", "#9d3323"],
     "mm": ["#ecf5fb", "#a9d8f4", "#4dabe0", "#316cb9", "#293a87"]
   };
-  const colors = data.coverage ? ["#c56124", "#ffdfac", "#96e3ca", "#0c8981", "#123853"] :
+  const colors = data.deficit ? ["#fff4ef", "#f7b7ad", "#e97f79", "#ce5960", "#982644"] :
+    data.coverage ? ["#c56124", "#ffdfac", "#96e3ca", "#0c8981", "#123853"] :
     palettes[unit] ?? ["#d8f3e9", "#8edec9", "#38bcab", "#108786", "#125f73", "#123853"];
   const rgb = colors.map(c => c.match(/\w\w/g).map(x => parseInt(x, 16)));
   const level = v => (v - lo) / (hi - lo || 1);
@@ -55,7 +56,8 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   }
   $("#title").textContent = title;
   root.querySelectorAll(".unit").forEach(el => { el.textContent = unit; });
-  $("#scope").textContent = data.coverage ? "Couverture des 12 régions" : cities ? "Moyenne des 12 villes" :
+  $("#scope").textContent = data.deficit ? "Somme des déficits locaux" :
+    data.coverage ? "Couverture des 12 régions" : cities ? "Moyenne des 12 villes" :
     unit === "%" ? "Ratio des 12 régions" : "Total des 12 régions";
   $("#spark").setAttribute("aria-label", cities ? "Moyenne des 12 villes sur la journée" : "Évolution sur la journée");
   $(".ranking strong").textContent = cities ? "Classement des villes" : "Classement régional";

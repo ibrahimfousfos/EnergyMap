@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from energymap.balance import observations
 from energymap.config import SOURCES
 from energymap.queries import query
 from energymap.weather import CITIES, METRICS
@@ -18,6 +19,7 @@ INDICATORS = {
     "eolien": "Éolien",
     "ratio_solaire": "Solaire / consommation",
     "couverture": "Autonomie électrique",
+    "deficit": "Déficit local",
     **SOURCES,
 }
 # Points d'ancrage des valeurs à l'intérieur des contours (longitude, latitude).
@@ -78,7 +80,9 @@ def shapes(version: int) -> list[dict]:
 
 
 def frames(data: pd.DataFrame, indicator: str) -> list[dict]:
-    if indicator == "couverture":
+    if indicator == "deficit":
+        data = observations(data, national=False)
+    elif indicator == "couverture":
         production = data[list(SOURCES)].sum(axis=1, skipna=False)
         demand = data.consommation.where(data.consommation > 0)
         data = data.assign(production=production, couverture=100 * production / demand)
@@ -106,7 +110,7 @@ def _open_region():
     st.session_state.open_region = st.session_state["map"]["region"]
 
 
-def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False, initial=None):
+def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False):
     metric = METRICS.get(indicator)
     payload = {
         "regions": shapes(version),
@@ -120,7 +124,7 @@ def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False, 
         else "MW",
         "cities": {code: city[0] for code, city in CITIES.items()} if metric else None,
         "coverage": indicator == "couverture",
-        "initial": initial,
+        "deficit": indicator == "deficit",
         "latest": latest,
     }
     map_component(data=payload, key="map", on_region_change=_open_region)

@@ -1,12 +1,13 @@
 """Analyses sur les créneaux réellement observés, en heure de Paris."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import pandas as pd
 
+from energymap.balance import observations, regional_totals
 from energymap.config import CODES, SOURCES, next_month
-from energymap.queries import query
+from energymap.queries import query, series
 
 
 def hourly_series(month: date, code: str | None, latest: datetime) -> pd.DataFrame:
@@ -16,9 +17,11 @@ def hourly_series(month: date, code: str | None, latest: datetime) -> pd.DataFra
         f"CASE WHEN count({field}) = {required} THEN sum({field}) / 2 END AS {field}"
         for field in ("consommation", "eolien", "solaire")
     )
+    net = " + ".join(SOURCES) + " - consommation"
     # Les tranches UTC de 3 600 secondes distinguent les deux heures d'automne.
     return query(
-        f"""SELECT time_bucket(INTERVAL '1 hour', instant) AS debut, {cols}
+        f"""SELECT time_bucket(INTERVAL '1 hour', instant) AS debut, {cols},
+                CASE WHEN count({net}) = {required} THEN sum({net}) / 2 END AS solde
             FROM demi_heures
             WHERE jour >= ? AND jour < ? AND instant <= ? AND (? IS NULL OR code = ?)
             GROUP BY debut HAVING count(*) = {required} ORDER BY debut""",
@@ -30,11 +33,13 @@ def hourly_series(month: date, code: str | None, latest: datetime) -> pd.DataFra
     )
 
 
-def heatmap_grid(hours: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+def heatmap_grid(
+    hours: pd.DataFrame, field: str = "consommation"
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Isoler l'heure répétée pour pouvoir la dessiner en deux cases sur la même ligne."""
     rows = hours.assign(jour=hours.debut.dt.day, heure=hours.debut.dt.hour)
     duplicate = rows.duplicated(["jour", "heure"], keep=False)
-    grid = rows[~duplicate].pivot(index="jour", columns="heure", values="consommation")
+    grid = rows[~duplicate].pivot(index="jour", columns="heure", values=field)
     return grid.reindex(index=sorted(rows.jour.unique()), columns=range(24)), rows[duplicate]
 
 
@@ -59,29 +64,5 @@ def correlate(pairs: pd.DataFrame, field: str, power: str) -> Correlation:
 
 def autonomy(day: date, monthly: bool, latest: datetime) -> pd.DataFrame:
     """Limiter le classement aux instants comparables dans les douze régions."""
-    start = day.replace(day=1) if monthly else day
-    stop = next_month(start) if monthly else day + timedelta(days=1)
-    production = " + ".join(SOURCES)
-    return query(
-        f"""WITH mesures AS (
-                SELECT code, instant, consommation, {production} AS production
-                FROM demi_heures WHERE jour >= ? AND jour < ? AND instant <= ?
-            ), grille AS (
-                SELECT *, count(consommation + production) OVER (PARTITION BY instant)
-                    = {len(CODES)} AS commun FROM mesures
-            ), bilan AS (
-                SELECT code, count(*) AS attendus, count(*) FILTER (WHERE commun) AS communs,
-                    sum(production) FILTER (WHERE commun) * 0.5 AS production_mwh,
-                    sum(consommation) FILTER (WHERE commun) * 0.5 AS consommation_mwh,
-                    count(*) FILTER (WHERE commun AND production >= consommation) AS couverts
-                FROM grille GROUP BY code
-            )
-            SELECT *, production_mwh - consommation_mwh AS solde_mwh,
-                   CASE WHEN consommation_mwh > 0
-                       THEN 100 * production_mwh / consommation_mwh END AS taux,
-                   100.0 * couverts / nullif(communs, 0) AS part_temps
-            FROM bilan ORDER BY taux DESC NULLS LAST, code""",
-        start,
-        stop,
-        latest,
-    )
+    data = series(day, through=latest, monthly=monthly)
+    return regional_totals(observations(data, national=True))

@@ -15,6 +15,7 @@ from energymap.weather import CITIES, METRICS, REFRESH, weather_month
 
 WEEKDAYS = ("Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim.")
 SCALE = ["#e0f6ee", "#99e0cd", "#45c5b4", "#0b918c", "#145f79", "#153351"]
+BALANCE_SCALE = ["#a52b49", "#de646a", "#f7b7ad", "#edf1f3", "#94dfcf", "#18a18c", "#006359"]
 
 
 def chart(fig, height, margin):
@@ -38,24 +39,30 @@ def chart(fig, height, margin):
     )
 
 
-def heatmap_view(hours, month, territory):
-    values = hours.consommation.dropna()
+def heatmap_view(hours, month, territory, balance=False):
+    field = "solde" if balance else "consommation"
+    values = hours[field].dropna()
     if values.empty:
-        st.info("Aucune heure de consommation complète pour ce territoire.")
+        st.info("Aucune heure complète pour cet indicateur et ce territoire.")
         return
-    peak = hours.loc[values.idxmax()]
-    grid, repeated = heatmap_grid(hours)
+    peak = hours.loc[values.idxmin() if balance else values.idxmax()]
+    grid, repeated = heatmap_grid(hours, field)
     low, high = values.min(), values.max()
+    scale = SCALE
+    if balance:
+        scale = BALANCE_SCALE
+        high = max(abs(low), abs(high), 1)
+        low = -high
     with st.container(border=True, key="heat_panel"):
         st.html(f"""<div class="analysis-title">
           <h3>{escape(territory)} · MW</h3>
-          <div class="heat-scale">{number(low, 1)}<i style="background:linear-gradient(90deg,{",".join(SCALE)})"></i>{number(high, 1)}</div>
+          <div class="heat-scale">{number(low, 1)}<i style="background:linear-gradient(90deg,{",".join(scale)})"></i>{number(high, 1)}</div>
         </div>""")
         # Une case par heure parisienne. Le dimanche d'automne, deux demi-cases
         # partagent la colonne 02 h et conservent chacune leur propre décalage.
         fig = go.Figure()
         common = dict(
-            colorscale=SCALE,
+            colorscale=scale,
             zmin=low,
             zmax=max(high, low + 0.01),
             showscale=False,
@@ -74,7 +81,7 @@ def heatmap_view(hours, month, territory):
         if not repeated.empty:
             day, hour = repeated.iloc[0][["jour", "heure"]]
             fig.add_heatmap(
-                z=[repeated.consommation.tolist()],
+                z=[repeated[field].tolist()],
                 x=[hour - 0.25, hour + 0.25],
                 y=[day - 0.5, day + 0.5],
                 text=[[ts.strftime("%d/%m · %H:%M UTC%z")[:-2] for ts in repeated.debut]],
@@ -98,10 +105,15 @@ def heatmap_view(hours, month, territory):
         )
         chart(fig, max(110, 50 + len(grid) * 19), dict(l=55, r=4, t=30, b=2))
         st.html(f"""<div class="heat-info">
-            <span>Pointe horaire <b>{number(peak.consommation, 1)} MW</b> le {peak.debut:%d/%m à %H:%M}</span>
+            <span>{"Solde horaire minimal" if balance else "Pointe horaire"} <b>{number(peak[field], 1)} MW</b> le {peak.debut:%d/%m à %H:%M}</span>
             <span><b>{len(values)} / {len(hours)}</b> heures complètes</span>
         </div>""")
         note = "Chaque case représente la puissance moyenne sur une heure. Une case blanche indique une heure absente ou incomplète."
+        if balance:
+            note = (
+                "Solde horaire moyen (production − consommation). Rouge en déficit, vert en excédent, gris près de zéro. "
+                "Deux demi-heures de signes opposés peuvent se compenser. Les cases blanches sont indisponibles."
+            )
         if not repeated.empty:
             note += " Le jour du passage à l’heure d’hiver, 02 h est dédoublée de gauche à droite (UTC+02 puis UTC+01)."
         st.caption(note)
