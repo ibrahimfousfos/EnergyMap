@@ -192,6 +192,29 @@ docker compose run --build --rm tests
 
 Le contrôle HTTP renvoie `ok`. Les tests lisent le volume en lecture seule. Ils vérifient les conversions, les doublons, les heures d’été et d’hiver, le passage de deux quarts d’heure à une demi-heure, la priorité des archives et les bilans. Ils recalculent notamment les énergies nationales et les déficits du cas d’étude à partir des 576 lignes du 18 juin 2025. Les [tests du diagnostic](tests/test_balance.py) vérifient aussi les épisodes interrompus, les périodes appariées, les ratios indisponibles et les effectifs de l’histogramme. Les tests sur données réelles nécessitent un premier chargement.
 
+## Déployer sur un serveur
+
+La surcouche [compose.prod.yaml](compose.prod.yaml) ajoute [Caddy](https://caddyserver.com/) devant l’application. Caddy écoute sur les ports 80 et 443, obtient et renouvelle seul un certificat HTTPS Let’s Encrypt et relaie les requêtes vers Streamlit, WebSockets compris. L’application reste liée à `127.0.0.1:8501` et n’est jamais exposée directement. Les deux services redémarrent avec le serveur.
+
+Sur une machine Linux avec Docker, un nom DNS pointant vers son adresse IP et les ports 80 et 443 ouverts :
+
+```bash
+git clone git@github.com:ibrahimfousfos/EnergyMap.git
+cd EnergyMap
+echo "ENERGYMAP_DOMAIN=energymap.example.org" > .env
+docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+docker compose logs -f energymap
+```
+
+Le premier chargement des données prend plusieurs minutes. Caddy renvoie une erreur 502 tant que Streamlit n’a pas démarré. Prévoyez au moins 4 Go de mémoire vive.
+
+Pour publier une nouvelle version, récupérez le code puis reconstruisez. Les données du volume `donnees` sont conservées.
+
+```bash
+git pull
+docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+```
+
 ## Développement sans Docker
 
 Sous Linux, avec Python 3.12, Bash et curl, les commandes suivantes utilisent le dossier `data/` du clone.
