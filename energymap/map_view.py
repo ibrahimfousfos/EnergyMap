@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from energymap.atlas import BLUE, COVERAGE_SCALE, DEFICIT_SCALE, POWER_SCALE, RED
 from energymap.balance import observations
 from energymap.config import SOURCES
 from energymap.queries import query
@@ -21,6 +22,12 @@ INDICATORS = {
     "couverture": "Autonomie électrique",
     "deficit": "Déficit local",
     **SOURCES,
+}
+SCALES = {
+    "couverture": COVERAGE_SCALE,
+    "deficit": DEFICIT_SCALE,
+    "temperature_2m": [BLUE, "#669fce", "#c5e0f6", "#f7e1d3", "#df8873", RED],
+    "shortwave_radiation": ["#fff4d8", "#fbd576", "#f4a037", "#dc6227", RED],
 }
 # Points d'ancrage des valeurs à l'intérieur des contours (longitude, latitude).
 ANCHORS = {
@@ -125,6 +132,7 @@ def display_map(data: pd.DataFrame, indicator: str, version: int, latest=False):
         "cities": {code: city[0] for code, city in CITIES.items()} if metric else None,
         "coverage": indicator == "couverture",
         "deficit": indicator == "deficit",
+        "colors": SCALES.get(indicator, POWER_SCALE),
         "latest": latest,
     }
     map_component(data=payload, key="map", on_region_change=_open_region)

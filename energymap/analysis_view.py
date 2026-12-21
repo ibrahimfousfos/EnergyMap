@@ -8,25 +8,20 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from energymap.analysis import correlate, heatmap_grid
+from energymap.atlas import BALANCE_SCALE, BLUE, FIGURE_STYLE, GRID, POWER_SCALE, RED
 from energymap.config import CODES
 from energymap.map_view import INDICATORS
 from energymap.views import card, number, signed
 from energymap.weather import CITIES, METRICS, REFRESH, weather_month
 
 WEEKDAYS = ("Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim.")
-SCALE = ["#e0f6ee", "#99e0cd", "#45c5b4", "#0b918c", "#145f79", "#153351"]
-BALANCE_SCALE = ["#a52b49", "#de646a", "#f7b7ad", "#edf1f3", "#94dfcf", "#18a18c", "#006359"]
 
 
 def chart(fig, height, margin):
     fig.update_layout(
         height=height,
         margin=margin,
-        separators=", ",
-        font=dict(family="Arial, sans-serif", size=12, color="#526873"),
-        hoverlabel=dict(bgcolor="white", font_size=13),
-        paper_bgcolor="white",
-        plot_bgcolor="white",
+        **FIGURE_STYLE,
         showlegend=False,
     )
     fig.update_xaxes(fixedrange=True, automargin=True, zeroline=False)
@@ -48,12 +43,12 @@ def heatmap_view(hours, month, territory, balance=False):
     peak = hours.loc[values.idxmin() if balance else values.idxmax()]
     grid, repeated = heatmap_grid(hours, field)
     low, high = values.min(), values.max()
-    scale = SCALE
+    scale = POWER_SCALE
     if balance:
         scale = BALANCE_SCALE
         high = max(abs(low), abs(high), 1)
         low = -high
-    with st.container(border=True, key="heat_panel"):
+    with st.container(key="heat_panel"):
         st.html(f"""<div class="analysis-title">
           <h3>{escape(territory)} · MW</h3>
           <div class="heat-scale">{number(low, 1)}<i style="background:linear-gradient(90deg,{",".join(scale)})"></i>{number(high, 1)}</div>
@@ -111,7 +106,7 @@ def heatmap_view(hours, month, territory, balance=False):
         note = "Chaque case représente la puissance moyenne sur une heure. Une case blanche indique une heure absente ou incomplète."
         if balance:
             note = (
-                "Solde horaire moyen (production − consommation). Rouge en déficit, vert en excédent, gris près de zéro. "
+                "Solde horaire moyen (production − consommation). Rouge en déficit, bleu en excédent, gris près de zéro. "
                 "Deux demi-heures de signes opposés peuvent se compenser. Les cases blanches sont indisponibles."
             )
         if not repeated.empty:
@@ -155,7 +150,7 @@ def correlation_view(hours, month, code, region):
         for key, result in stats.items()
     }
     city = CITIES[code][0]
-    with st.container(border=True, key="correlation_panel"):
+    with st.container(key="correlation_panel"):
         st.html(f"""<div class="analysis-title">
             <h3>Corrélation de Pearson</h3><span>{escape(region)} · Météo à {city}</span>
         </div>""")
@@ -182,7 +177,7 @@ def correlation_view(hours, month, code, region):
             x=x,
             y=y,
             mode="markers",
-            marker=dict(size=7, color="#068579", opacity=0.46),
+            marker=dict(size=7, color=BLUE, opacity=0.46),
             customdata=dates,
             hovertemplate=(
                 "%{customdata}<br>%{x:,.2f} "
@@ -196,13 +191,13 @@ def correlation_view(hours, month, code, region):
                 x=ends,
                 y=[result.intercept + result.slope * value for value in ends],
                 mode="lines",
-                line=dict(width=2.8, color="#dc7936"),
+                line=dict(width=2.5, color=RED),
                 hoverinfo="skip",
             )
-        fig.update_xaxes(title_text=f"{metric.name} ({metric.unit})", gridcolor="#e8eff1")
+        fig.update_xaxes(title_text=f"{metric.name} ({metric.unit})", gridcolor=GRID)
         fig.update_yaxes(
             title_text=f"{INDICATORS[metric.power]} (MW)",
-            gridcolor="#e8eff1",
+            gridcolor=GRID,
             separatethousands=True,
         )
         chart(fig, 345, dict(l=60, r=12, t=8, b=46))
@@ -244,7 +239,7 @@ def autonomy_view(totals, regions):
             card(
                 "Régions à 100 % ou plus", str(int(totals.taux.ge(100).sum())), f"sur {len(CODES)}"
             )
-    with st.container(border=True, key="coverage_panel"):
+    with st.container(key="coverage_panel"):
         st.html(f"""<div class="analysis-title">
             <h3>Production et consommation</h3>
             <span>{number(count)} demi-heures communes</span></div>""")

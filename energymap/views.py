@@ -6,18 +6,19 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from energymap.atlas import BLUE, FIGURE_STYLE, GRID, INK, RED
 from energymap.config import MEASURES, SOURCES
 
 COLORS = {
-    "nucleaire": "#274e78",
-    "hydraulique": "#508dde",
-    "eolien": "#18a995",
-    "solaire": "#efb343",
-    "thermique": "#dd765a",
-    "bioenergies": "#8cbc59",
+    "nucleaire": "#183b66",
+    "hydraulique": "#548eca",
+    "eolien": "#499d9b",
+    "solaire": "#efb647",
+    "thermique": "#cd6154",
+    "bioenergies": "#8a75ae",
 }
-REGION_COLORS = ("#0a877d", "#4161a1")
-YEAR_COLORS = (*REGION_COLORS, "#df833a", "#7853aa", "#bd4860", "#359cb7", "#96802c")
+REGION_COLORS = (BLUE, RED)
+YEAR_COLORS = (*REGION_COLORS, "#ad7613", "#7853aa", "#287d7b", "#9d486d", "#5a7690")
 YEAR_INDICATORS = {
     "consommation": "Consommation",
     "production": "Production totale",
@@ -74,15 +75,11 @@ def plot(fig, height=315, tickformat=",.0f", rangemode="tozero"):
     fig.update_layout(
         height=height,
         margin=dict(l=48, r=14, t=12, b=8),
-        plot_bgcolor="white",
-        paper_bgcolor="white",
+        **FIGURE_STYLE,
         hovermode="x unified",
-        font=dict(family="Arial, sans-serif", size=12, color="#526873"),
-        separators=", ",
-        hoverlabel=dict(bgcolor="white", font_size=13),
         legend=dict(orientation="h", y=1.04, yanchor="bottom", x=0, font_size=12),
         yaxis=dict(
-            gridcolor="#e6eef1",
+            gridcolor=GRID,
             rangemode=rangemode,
             separatethousands=True,
             zeroline=False,
@@ -133,15 +130,14 @@ def mix_chart(totals):
         )
         fig.add_annotation(
             text=f"<b>{number(shares[main], 1)} %</b><br>{SOURCES[main]}",
-            font=dict(size=15, color="#123947"),
+            font=dict(size=15, color=INK),
             showarrow=False,
         )
         fig.update_layout(
             height=174,
             margin=dict(t=2, b=2, l=0, r=0),
             showlegend=False,
-            paper_bgcolor="white",
-            separators=", ",
+            **FIGURE_STYLE,
         )
         st.plotly_chart(fig, theme=None, width="stretch", config={"displayModeBar": False})
     else:
@@ -179,7 +175,7 @@ def national_view(data, totals, partial=False, monthly=False):
             with supply:
                 card("Production totale", number(totals.production / 1000, 2), "GWh")
     left, right = st.columns([1.55, 1])
-    with left, st.container(border=True, key="national_power"):
+    with left, st.container(key="national_power"):
         st.subheader(
             "Puissance moyenne par jour · MW" if monthly else "Puissance par demi-heure · MW"
         )
@@ -195,7 +191,7 @@ def national_view(data, totals, partial=False, monthly=False):
                 x=data.horaire,
                 y=data[field],
                 mode="lines" if len(data) > 1 else "markers",
-                line=dict(width=3, color=color),
+                line=dict(width=2.5, color=color),
                 marker=dict(size=8),
                 hovertemplate="%{y:,.1f} MW<extra></extra>",
                 connectgaps=False,
@@ -217,7 +213,7 @@ def national_view(data, totals, partial=False, monthly=False):
             f"{'Pointe observée' if partial else 'Pointe de consommation'} · {maximum}  "
             f" |  Solaire / consommation · {solar}{' %' if solar != '—' else ''}"
         )
-    with right, st.container(border=True, key="national_mix"):
+    with right, st.container(key="national_mix"):
         st.subheader("Mix de production")
         mix_chart(totals)
 
@@ -246,7 +242,7 @@ def region_view(data, totals, partial=False, monthly=False):
         card("Solaire / consommation", number(totals.ratio_solaire, 2), "%")
 
     left, right = st.columns(2)
-    with left, st.container(border=True, key="chart_demand"):
+    with left, st.container(key="chart_demand"):
         st.subheader("Consommation moyenne par jour · MW" if monthly else "Consommation · MW")
         fig = go.Figure(
             go.Scatter(
@@ -254,9 +250,9 @@ def region_view(data, totals, partial=False, monthly=False):
                 y=data["consommation"],
                 mode="lines" if len(data) > 1 else "markers",
                 name="Consommation",
-                line=dict(width=3, color="#0b837c"),
+                line=dict(width=2.5, color=BLUE),
                 fill="tozeroy",
-                fillcolor="rgba(39,178,154,.10)",
+                fillcolor="rgba(24,87,160,.09)",
                 hovertemplate="%{y:,.1f} MW<extra></extra>",
                 showlegend=False,
             )
@@ -267,7 +263,7 @@ def region_view(data, totals, partial=False, monthly=False):
                 y=[peak.consommation],
                 mode="markers",
                 showlegend=False,
-                marker=dict(color="#0b837c", line=dict(width=2, color="white"), size=11),
+                marker=dict(color=BLUE, line=dict(width=2, color="white"), size=11),
                 hoverinfo="skip",
             )
         _time_axis(fig, data)
@@ -280,7 +276,7 @@ def region_view(data, totals, partial=False, monthly=False):
             st.caption("Le point indique la première demi-heure où la consommation est maximale.")
         else:
             st.caption("Pointe indisponible car la courbe de consommation est incomplète.")
-    with right, st.container(border=True, key="chart_sources"):
+    with right, st.container(key="chart_sources"):
         st.subheader(
             "Production moyenne par jour · MW" if monthly else "Production par filière · MW"
         )
@@ -309,7 +305,7 @@ def compare(totals, names):
             for name, row in zip(names, totals.itertuples(), strict=True)
         )
         st.warning(f"Données incomplètes. {details}. Les bilans concernés sont indisponibles.")
-    with st.container(border=True, key="chart_compare"):
+    with st.container(key="chart_compare"):
         fig = go.Figure()
         labels = ["Consommation", *SOURCES.values()]
         columns = [m + "_mwh" for m in MEASURES]
@@ -402,7 +398,7 @@ def yearly_view(profiles, values, months, month, indicator, partials):
     hover = "%{y:,.2f} " + unit + "%{customdata}<extra></extra>"
     if month:
         label = f"{label} en {MONTHS[month - 1]}"
-    with st.container(border=True, key="chart_years"):
+    with st.container(key="chart_years"):
         if partials and not month:
             st.html(f"""<div class="profile-heading">
                 <h3>{escape(label)} · {unit}</h3>

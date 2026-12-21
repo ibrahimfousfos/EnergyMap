@@ -3,6 +3,7 @@
 import plotly.graph_objects as go
 import streamlit as st
 
+from energymap.atlas import BLUE, RED
 from energymap.config import DB
 from energymap.map_view import INDICATORS, display_map
 from energymap.views import _time_axis, number, plot
@@ -70,7 +71,6 @@ def weather_chart(city, hourly, power, field):
     has_power = bool(power.notna().any())
     fig = go.Figure()
     rain = field == "precipitation"
-    color = "#386fc1" if rain or field == "wind_speed_10m" else "#cc6728"
     values = dict(
         name=f"{metric.name} à {city} · {metric.unit}",
         x=hourly.horaire,
@@ -79,12 +79,12 @@ def weather_chart(city, hourly, power, field):
         hovertemplate=("%{y:,.2f} " if rain else "%{y:,.1f} ") + metric.unit + "<extra></extra>",
     )
     if rain:
-        fig.add_bar(**values, marker_color=color, opacity=0.75)
+        fig.add_bar(**values, marker_color=RED, opacity=0.75)
     else:
         fig.add_scatter(
             **values,
             mode="lines+markers",
-            line=dict(width=2.5, color=color),
+            line=dict(width=2.5, color=RED),
             marker=dict(size=5),
             connectgaps=False,
         )
@@ -94,17 +94,17 @@ def weather_chart(city, hourly, power, field):
             x=hourly.horaire,
             y=power,
             mode="lines+markers",
-            line=dict(width=3, color="#087e75"),
+            line=dict(width=2.5, color=BLUE),
             marker=dict(size=5),
             hovertemplate="%{y:,.1f} MW<extra></extra>",
             connectgaps=False,
         )
     fig.update_layout(
-        yaxis=dict(tickfont_color="#08766c", visible=has_power),
+        yaxis=dict(tickfont_color=BLUE, visible=has_power),
         yaxis2=dict(
             overlaying="y",
             side="right",
-            tickfont_color=color,
+            tickfont_color=RED,
             showgrid=False,
             fixedrange=True,
             automargin=True,
@@ -121,7 +121,7 @@ def weather_chart(city, hourly, power, field):
 def region_weather(weather, code, data):
     city = CITIES[code][0]
     hourly = weather.hourly.loc[weather.hourly.code.eq(code)]
-    with st.container(border=True, key="weather_panel"):
+    with st.container(key="weather_panel"):
         st.html(f"""<div class="weather-meta">
             <h3>Météo à {city}</h3><span>{source(weather)}</span>
             </div>""")

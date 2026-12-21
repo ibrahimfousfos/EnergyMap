@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from energymap.analysis_view import chart
+from energymap.atlas import BLUE, GRID, INK, MUTED, RED
 from energymap.balance import (
     comparable_periods,
     dashboard_metrics,
@@ -19,9 +20,6 @@ from energymap.balance import (
 )
 from energymap.queries import series
 from energymap.views import number, signed
-
-RED = "#ce5960"
-GREEN = "#119784"
 
 
 def duration(hours):
@@ -160,9 +158,9 @@ def dashboard(data, regions, day, monthly, open_diagnostic):
         )
     dashboard_cards(slots, day, monthly)
     left, right = st.columns([1.85, 1])
-    with left, st.container(border=True, key="balance_table"):
+    with left, st.container(key="balance_table"):
         balance_table(totals, regions)
-    with right, st.container(border=True, key="highlights"):
+    with right, st.container(key="highlights"):
         focus = highlights(totals, regions)
         code = st.selectbox(
             "Région à examiner",
@@ -238,7 +236,7 @@ def timeline(slots, monthly):
     if monthly:
         daily = slots.groupby("jour")[["deficit", "excedent"]].sum(min_count=1) * 0.5
         labels = daily.index.strftime("%d/%m")
-        for key, factor, color in [("deficit", -1, RED), ("excedent", 1, GREEN)]:
+        for key, factor, color in [("deficit", -1, RED), ("excedent", 1, BLUE)]:
             fig.add_bar(
                 x=labels,
                 y=factor * daily[key],
@@ -248,7 +246,7 @@ def timeline(slots, monthly):
         fig.update_layout(barmode="relative")
         ticks = labels[:: max(1, len(labels) // 5)]
     else:
-        colors = [RED if value < 0 else GREEN for value in slots.solde]
+        colors = [RED if value < 0 else BLUE for value in slots.solde]
         fig.add_bar(
             x=slots.horaire,
             y=slots.solde,
@@ -260,8 +258,8 @@ def timeline(slots, monthly):
             label for label in slots.horaire if label.endswith(":00") and int(label[:2]) % step == 0
         ]
     fig.update_xaxes(type="category", tickvals=ticks, tickangle=0)
-    fig.update_yaxes(gridcolor="#e6eef1", tickformat=",.0f", separatethousands=True)
-    fig.add_hline(y=0, line_color="#547180", line_width=1)
+    fig.update_yaxes(gridcolor=GRID, tickformat=",.0f", separatethousands=True)
+    fig.add_hline(y=0, line_color=MUTED, line_width=1)
     chart(fig, 245, dict(l=42, r=8, t=10, b=24))
 
 
@@ -279,10 +277,10 @@ def distribution(slots):
             x=bins.borne + step / 2,
             y=bins.effectif,
             width=step * 0.94,
-            marker_color=[RED if x < 0 else GREEN for x in bins.borne],
+            marker_color=[RED if x < 0 else BLUE for x in bins.borne],
             text=bins.effectif,
             textposition="outside",
-            textfont_color="#254c59",
+            textfont_color=INK,
             cliponaxis=False,
             customdata=labels,
             hovertemplate="%{customdata}<br>%{y} demi-heures<extra></extra>",
@@ -294,11 +292,9 @@ def distribution(slots):
         tick0=0,
         dtick=step * (2 if bins.borne.max() - bins.borne.min() >= 5 * step else 1),
     )
-    fig.update_yaxes(
-        gridcolor="#e6eef1", tickformat="d", dtick=1 if bins.effectif.max() < 5 else None
-    )
+    fig.update_yaxes(gridcolor=GRID, tickformat="d", dtick=1 if bins.effectif.max() < 5 else None)
     if bins.borne.min() < 0 <= bins.borne.max():
-        fig.add_vline(x=0, line_color="#547180", line_width=1)
+        fig.add_vline(x=0, line_color=MUTED, line_width=1)
     chart(fig, 245, dict(l=28, r=10, t=20, b=24))
     st.caption(
         f"Nombre de demi-heures par tranche de {number(step, int(step % 1 != 0))} MW. "
@@ -336,13 +332,13 @@ def diagnostic_view(data, monthly):
         <h2>{title}</h2><p>{detail}</p>
         <div class="diagnosis-metrics">{metrics}</div></section>""")
     left, right = st.columns(2)
-    with left, st.container(border=True, key="timeline"):
+    with left, st.container(key="timeline"):
         st.subheader(
             "Déficit et excédent par jour · MWh" if monthly else "Solde par demi-heure · MW"
         )
         timeline(slots, monthly)
         st.html('<div class="balance-key"><span>Déficit</span><span>Excédent</span></div>')
-    with right, st.container(border=True, key="histogram"):
+    with right, st.container(key="histogram"):
         st.subheader("Histogramme des équilibres · MW")
         distribution(slots)
     st.caption(

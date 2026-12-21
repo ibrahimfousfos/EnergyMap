@@ -9,6 +9,14 @@ from playwright.sync_api import Page, expect, sync_playwright
 
 def check_map(page: Page):
     page.locator("footer").wait_for()
+    expect(page.locator(".brand img")).to_be_visible()
+    page.evaluate("document.fonts.ready")
+    for family in ("IBM Plex Sans", "Source Serif Four"):
+        assert page.evaluate(
+            """name => Array.from(document.fonts).some(font =>
+                font.family === name && font.status === 'loaded')""",
+            family,
+        ), f"Police non chargée : {family}"
     expect(page.locator(".freshness b")).to_have_count(3)
     expect(page.locator(".freshness")).to_contain_text("Prochaine vérification")
     expect(page.locator("h1")).to_have_text("Tableau de bord")
@@ -223,6 +231,14 @@ def check_analyses(page: Page):
     page.get_by_text("Autonomie", exact=True).click()
     expect(page.locator(".coverage tbody tr")).to_have_count(12)
     expect(page.locator(".coverage tbody tr").first).to_contain_text("487,2 %")
+    page.set_viewport_size({"width": 320, "height": 844})
+    page.wait_for_function(
+        """() => {
+            const main = document.querySelector('[data-testid="stMain"]');
+            return window.innerWidth === 320 && main.scrollWidth <= main.clientWidth;
+        }"""
+    )
+    page.set_viewport_size({"width": 1280, "height": 900})
     page.locator(".st-key-coverage_period [data-baseweb='select']").click()
     page.get_by_role("option", name="Journée", exact=True).click()
     expect(page.locator("#date")).to_have_value("26/06/2025")

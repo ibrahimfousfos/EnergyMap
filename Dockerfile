@@ -22,6 +22,7 @@ CMD ["python", "-m", "pytest", "-p", "no:cacheprovider", "-q"]
 
 FROM base AS app
 COPY .streamlit/ .streamlit/
+COPY static/ static/
 COPY scripts/ scripts/
 COPY energymap/ energymap/
 COPY app.py .

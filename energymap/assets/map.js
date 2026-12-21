@@ -1,5 +1,5 @@
 export default function ({ parentElement: root, data, setTriggerValue }) {
-  const { frames, regions, title, unit, cities } = data;
+  const { frames, regions, title, unit, cities, colors } = data;
   const $ = selector => root.querySelector(selector);
   const make = (tag, cls, text) => {
     const node = document.createElement(tag);
@@ -34,19 +34,11 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
   const values = frames.flatMap(f => Object.values(f.values)).filter(v => v !== null);
   const lo = values.length ? (unit === "°C" ? Math.min(...values) : Math.min(0, ...values)) : 0;
   const hi = data.coverage ? Math.max(100, ...values) : values.length ? Math.max(...values) : 0;
-  const palettes = {
-    "°C": ["#315fa4", "#70b5d7", "#d4e9e9", "#ffdf97", "#ed8853", "#ac3746"],
-    "km/h": ["#e6f4f3", "#96d9d5", "#48b2cb", "#3775af", "#3f4086"],
-    "W/m²": ["#fff4d8", "#fbd576", "#f4a037", "#dc6227", "#9d3323"],
-    "mm": ["#ecf5fb", "#a9d8f4", "#4dabe0", "#316cb9", "#293a87"]
-  };
-  const colors = data.deficit ? ["#fff4ef", "#f7b7ad", "#e97f79", "#ce5960", "#982644"] :
-    data.coverage ? ["#c56124", "#ffdfac", "#96e3ca", "#0c8981", "#123853"] :
-    palettes[unit] ?? ["#d8f3e9", "#8edec9", "#38bcab", "#108786", "#125f73", "#123853"];
+  $(".dashboard").classList.toggle("deficit", data.deficit);
   const rgb = colors.map(c => c.match(/\w\w/g).map(x => parseInt(x, 16)));
   const level = v => (v - lo) / (hi - lo || 1);
   function color(value) {
-    if (value === null) return [220, 227, 230];
+    if (value === null) return [221, 226, 230];
     // Changer de teinte au seuil de couverture, même si le maximum varie selon la date.
     const t = data.coverage
       ? (value < 100 ? (value - lo) / (100 - lo) : 2 + 2 * (value - 100) / (hi - 100 || 1))
@@ -96,7 +88,7 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
       d += " L" + x(end) + "," + y(end);
     }
     curves.append(svg("path", {d: d + " V60 H" + x(start) + " Z", fill: "url(#fill)"}));
-    curves.append(svg("path", {d, fill: "none", stroke: "#61e1c5", "stroke-width": 2.2, "stroke-linejoin": "round"}));
+    curves.append(svg("path", {d, fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-linejoin": "round"}));
     start = end;
   }
 
@@ -167,8 +159,11 @@ export default function ({ parentElement: root, data, setTriggerValue }) {
       const [r, g, b] = color(v);
       const shade = "rgb(" + [r, g, b].join(",") + ")";
       path.setAttribute("fill", shade);
-      const dark = (0.299*r + 0.587*g + 0.114*b) < 132;
-      label.setAttribute("fill", dark ? "white" : "#103844");
+      // Alterner les encres selon la luminance de la teinte réellement affichée.
+      const linear = [r, g, b].map(c => c / 255).map(c =>
+        c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+      const luminance = 0.2126*linear[0] + 0.7152*linear[1] + 0.0722*linear[2];
+      label.setAttribute("fill", luminance < 0.18 ? "white" : luminance < 0.29 ? "black" : "var(--ink)");
       label.textContent = value.textContent = fmt(v);
       const place = cities ? cities[code] + " (" + name + ")" : name;
       row.title = place + " · " + (v === null ? "Indisponible" : fmt(v) + " " + unit);

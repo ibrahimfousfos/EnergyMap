@@ -64,7 +64,7 @@ Un **cercle creux** signale un mois terminé auquel il manque une ou deux demi-h
 
 Par exemple, dans « Années », choisissez l’Île-de-France, la consommation, juin et les années 2024 et 2025. Les relevés donnent 4 360 964,5 MWh puis 4 596 869 MWh, soit une hausse de 235 904,5 MWh.
 
-Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. Les dates, les graphiques et la géométrie des régions fonctionnent sans service de tuiles externe.
+Le pied de page donne la période couverte, les sources et le nombre de demi-heures régionales chargées. Le calendrier suit l’heure de Paris. La carte fonctionne sans service de tuiles externe. L’application sert aussi ses polices localement, [IBM Plex Sans](static/fonts/ibm-plex-sans-OFL.txt) et [Source Serif 4](static/fonts/source-serif-4-OFL.txt).
 
 ![Déficits de production locale à 14 h le 18 juin 2025](docs/carte.png)
 
@@ -87,7 +87,7 @@ Les écarts avec la veille ou le mois précédent utilisent les seuls horaires d
 
 Le **diagnostic automatique** examine les demi-heures complètes de la seule région sélectionnée. Une donnée absente interrompt un épisode. La durée continue est calculée en temps réel écoulé, même lors d’un changement d’heure. Le diagnostic mensuel retient l’horaire où le déficit apparaît le plus de jours distincts, à partir de deux jours. À égalité, il retient le plus fort déficit cumulé, puis l’horaire le plus tôt. Une demi-heure répétée en octobre compte deux fois pour l’énergie et au plus une fois par jour pour la fréquence.
 
-L’**histogramme des équilibres** compte les demi-heures par classe de puissance, en MW. Les bornes des classes sont alignées sur zéro. Le rouge indique les soldes négatifs et le vert les soldes positifs. Les équilibres exacts sont comptés séparément. La chronologie voisine montre les soldes par demi-heure ou, pour le mois, les déficits sous zéro et les excédents au-dessus, cumulés séparément par jour en MWh.
+L’**histogramme des équilibres** compte les demi-heures par classe de puissance, en MW. Les bornes des classes sont alignées sur zéro. Le rouge indique les soldes négatifs et le bleu les soldes positifs. Les équilibres exacts sont comptés séparément. La chronologie voisine montre les soldes par demi-heure ou, pour le mois, les déficits sous zéro et les excédents au-dessus, cumulés séparément par jour en MWh.
 
 Une période partielle est signalée. Si les six filières et la consommation ne sont jamais renseignées ensemble, le diagnostic est indisponible. Les graphiques par série conservent les mesures exploitables et affichent un tiret pour tout cumul incomplet.
 
@@ -122,7 +122,7 @@ Dans **Analyses → Heatmap**, choisissez une région ou la France continentale,
 
 Une heure exige les deux demi-heures de consommation, dans les 12 régions pour la France continentale. Les cellules blanches signalent les heures indisponibles ou à venir. Le passage à l’heure d’été laisse la case de 2 h vide. En automne, cette case est divisée en deux, dans l’ordre UTC+02 puis UTC+01. Une mesure absente reste vide. La pointe horaire peut différer de la pointe par demi-heure de la fiche.
 
-Pour **Solde électrique**, les six filières doivent aussi être disponibles. L’échelle symétrique est centrée sur zéro. Une cellule rouge correspond à un solde horaire négatif, une verte à un solde positif. Les demi-heures peuvent se compenser dans cette moyenne. Pour mesurer le déficit cumulé, consultez la fiche régionale.
+Pour **Solde électrique**, les six filières doivent aussi être disponibles. L’échelle symétrique est centrée sur zéro. Une cellule rouge correspond à un solde horaire négatif, une bleue à un solde positif. Les demi-heures peuvent se compenser dans cette moyenne. Pour mesurer le déficit cumulé, consultez la fiche régionale.
 
 ![Solde électrique horaire des Hauts-de-France en juin 2025](docs/solde.png)
 
@@ -144,7 +144,7 @@ Le classement journalier ou mensuel utilise uniquement les demi-heures où les 1
 | Solde en GWh | Production moins consommation. Le solde ne mesure pas les flux physiques entre territoires. |
 | Temps couvert | Pourcentage des demi-heures communes où la production régionale atteint ou dépasse la consommation régionale. |
 
-Le **18 juin 2025** dans les Hauts-de-France, 117 469,5 MWh produits pour 116 742,5 MWh consommés donnent **100,6 % de couverture**. La demande est couverte pendant 26 demi-heures sur 48, soit **54,2 % du temps**. La carte électrique propose aussi « Autonomie électrique » pour voir le taux de chaque demi-heure. Le vert indique une production au moins égale à la consommation, l’orange une production inférieure.
+Le **18 juin 2025** dans les Hauts-de-France, 117 469,5 MWh produits pour 116 742,5 MWh consommés donnent **100,6 % de couverture**. La demande est couverte pendant 26 demi-heures sur 48, soit **54,2 % du temps**. La carte électrique propose aussi « Autonomie électrique » pour voir le taux de chaque demi-heure. Le bleu indique une production au moins égale à la consommation, le rouge une production inférieure.
 
 ## Indicateurs et qualité
 
@@ -203,7 +203,7 @@ python -m pip install -r requirements-dev.txt
 bash scripts/start.sh
 ```
 
-Dans un autre terminal avec l’environnement activé, lancez `python -m pytest -q` et `ruff check .`. Le parcours facultatif [Playwright](tests/browser.py) contrôle la navigation entre 2013 et aujourd’hui, l’animation, les changements d’heure, la fiche et le comparateur sur une application démarrée.
+Dans un autre terminal avec l’environnement activé, lancez `python -m pytest -q` et `ruff check .`. Sur une application démarrée, le parcours facultatif [Playwright](tests/browser.py) contrôle les cinq vues, les polices, l’animation, les changements d’heure et l’affichage du classement d’autonomie sur mobile.
 
 ```bash
 python -m pip install playwright

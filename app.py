@@ -1,6 +1,7 @@
 """Point d'entrée Streamlit d'EnergyMap."""
 
 import time
+from base64 import b64encode
 from datetime import datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -40,6 +41,8 @@ MAP, NATIONAL, REGION, COMPARE = "Carte de France", "Tableau de bord", "Fiche r�
 ANALYSIS = "Analyses"
 DAYS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
 ASSETS = Path(__file__).parent / "energymap" / "assets"
+MARK = (ASSETS / "mark.svg").read_text(encoding="utf-8")
+MARK_URL = "data:image/svg+xml;base64," + b64encode(MARK.encode()).decode()
 SOURCE = "https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-cons-def/"
 LIVE = "https://odre.opendatasoft.com/explore/dataset/eco2mix-regional-tr/"
 GEO = "https://www.data.gouv.fr/datasets/contours-administratifs"
@@ -47,9 +50,9 @@ GEO = "https://www.data.gouv.fr/datasets/contours-administratifs"
 
 def header(q):
     with st.container(key="header"):
-        brand, navigation, years = st.columns([1.05, 4.45, 0.7], vertical_alignment="center")
+        brand, navigation, years = st.columns([1.1, 4, 1.1], vertical_alignment="center")
         with brand:
-            st.html('<div class="brand">EnergyMap</div>')
+            st.html(f'<div class="brand"><img src="{MARK_URL}" alt="">EnergyMap</div>')
         with navigation:
             page = st.radio(
                 "Navigation",
@@ -60,7 +63,7 @@ def header(q):
                 width="stretch",
             )
         with years:
-            st.html(f'<div class="vintage">{q.debut.year} – {q.fin.year}</div>')
+            st.html(f'<div class="vintage">Données {q.debut.year} – {q.fin.year}</div>')
     return page
 
 
@@ -512,7 +515,7 @@ def freshness(latest, version, today):
 
 def main():
     st.set_page_config(
-        page_title="EnergyMap · Électricité régionale", page_icon="⚡", layout="wide"
+        page_title="EnergyMap · Électricité régionale", page_icon=MARK, layout="wide"
     )
     st.html(ASSETS / "style.css")
     if not DB.is_file():

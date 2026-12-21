@@ -1,6 +1,7 @@
 [server]
 headless = true
 fileWatcherType = "none"
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false
@@ -10,11 +11,25 @@ toolbarMode = "minimal"
 
 [theme]
 base = "light"
-primaryColor = "#087C73"
-textColor = "#122C38"
-backgroundColor = "#F4F7F8"
+primaryColor = "#1857A0"
+textColor = "#172D40"
+backgroundColor = "#FFFFFF"
 secondaryBackgroundColor = "#FFFFFF"
-borderColor = "#D9E3E7"
+borderColor = "#CED9DD"
 showWidgetBorder = true
-baseRadius = "0.65rem"
-font = "sans-serif"
+baseRadius = "0.35rem"
+font = "IBM Plex Sans"
+headingFont = "Source Serif Four"
+headingFontWeights = 500
+blueColor = "#1857A0"
+redColor = "#B2382E"
+
+[[theme.fontFaces]]
+family = "IBM Plex Sans"
+url = "app/static/fonts/ibm-plex-sans.woff2"
+weight = "100 700"
+
+[[theme.fontFaces]]
+family = "Source Serif Four"
+url = "app/static/fonts/source-serif-4.woff2"
+weight = "200 900"
