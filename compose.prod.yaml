@@ -1,0 +1,23 @@
+# Surcouche de production : docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# L'application reste liée à 127.0.0.1:8501 ; seul Caddy est exposé, en HTTPS.
+services:
+  energymap:
+    restart: unless-stopped
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ENERGYMAP_DOMAIN: ${ENERGYMAP_DOMAIN:?Définir ENERGYMAP_DOMAIN dans .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - energymap
+
+volumes:
+  caddy_data:
+  caddy_config:

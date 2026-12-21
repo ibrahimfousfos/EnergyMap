@@ -1,0 +1,6 @@
+# Caddy obtient et renouvelle seul le certificat HTTPS (Let's Encrypt) pour ce domaine.
+{$ENERGYMAP_DOMAIN} {
+	encode gzip
+	# Streamlit utilise des WebSockets, relayés automatiquement par reverse_proxy.
+	reverse_proxy energymap:8501
+}
